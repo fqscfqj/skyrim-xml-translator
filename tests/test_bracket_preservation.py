@@ -177,29 +177,41 @@ class BracketPipelineTests(unittest.TestCase):
         self.assertEqual(2, len(llm.messages_seen))
         self.assertIn("Protected format sequence mismatch", llm.messages_seen[-1][-1]["content"])
 
-    def test_long_text_pipeline_preserves_annotation_across_chunks(self):
-        class ChunkLLM:
+    def test_long_text_pipeline_preserves_annotation_in_one_request(self):
+        class LongTextLLM:
             def __init__(self):
                 self.messages_seen = []
 
             def chat_completion(self, messages, log_callback=None):
+                _ = log_callback
                 self.messages_seen.append(messages)
-                prompt = next(m["content"] for m in messages if m["role"] == "user")
-                source = prompt.split("<<<SOURCE_TEXT>>>", 1)[1].split("<<<END_SOURCE_TEXT>>>", 1)[0]
-                translation = source.strip("\r\n").replace("Read this book.", "\u9605\u8bfb\u8fd9\u672c\u4e66\u3002")
+                prompt = next(
+                    m["content"] for m in messages if m["role"] == "user"
+                )
+                source = prompt.split("<<<SOURCE_TEXT>>>", 1)[1].split(
+                    "<<<END_SOURCE_TEXT>>>", 1)[0]
+                translation = source.strip("\r\n").replace(
+                    "Read this book.", "\u9605\u8bfb\u8fd9\u672c\u4e66\u3002")
                 return json.dumps({"translation": translation})
 
-        llm = ChunkLLM()
+        llm = LongTextLLM()
         translator = _translator(llm)
         source = "[" + "Read this book. " * 400 + "]"
-        result, debug = translator._translate_long_text(
+        result, debug = translator.translate_text(
             source, use_rag=False, max_retries=0, return_debug_info=True)
-        self.assertGreater(len(llm.messages_seen), 1)
+
+        self.assertEqual(1, len(llm.messages_seen))
+        prompt = llm.messages_seen[0][1]["content"]
+        self.assertIn("__FMT_", prompt)
+        self.assertIn("Read this book.", prompt)
         self.assertTrue(result.startswith("[") and result.endswith("]"), result)
         self.assertEqual("success", debug["result_status"])
         self.assertEqual(
             ["[", "]"],
-            [t for t in translator._text_analyzer.extract_protected_format_tokens(result) if not t.isspace()],
+            [
+                token for token in translator._text_analyzer.extract_protected_format_tokens(result)
+                if not token.isspace()
+            ],
         )
 
     def test_bad_brackets_are_rejected_and_not_cached(self):

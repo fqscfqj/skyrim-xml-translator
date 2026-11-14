@@ -114,19 +114,19 @@ class GlossaryPolicyConsistencyTests(unittest.TestCase):
         self.assertEqual(["\u5065\u5eb7", "\u6062\u590d\u5065\u5eb7"], results)
         self.assertEqual(3, len(translator.llm_client.messages_seen))
 
-    def test_longtext_filters_each_chunk_before_chunk_and_final_qc(self):
+    def test_full_entry_filters_glossary_before_single_request_and_qc(self):
         translator = _translator([
-            '{"translation":"\\u5065\\u5eb7\\n"}',
-            '{"translation":"\\u6062\\u590d\\u5065\\u5eb7"}',
+            json.dumps({"translation": "\u5065\u5eb7\n\u6062\u590d\u5065\u5eb7"}),
         ], {("general", "long_text_chunk_threshold_chars"): 10})
         source = "Health\nRestore Health"
-        with mock.patch.object(translator._text_analyzer, "chunk_text", return_value=["Health\n", "Restore Health"]):
+        with mock.patch.object(translator._text_analyzer, "chunk_text") as chunk_text:
             result, debug = translator.translate_text(
                 source, max_retries=0, return_debug_info=True,
                 context_hint={"text_kind": "ui"})
+        chunk_text.assert_not_called()
         self.assertEqual("\u5065\u5eb7\n\u6062\u590d\u5065\u5eb7", result)
         self.assertEqual({}, debug["matched_terms"])
-        self.assertEqual(2, len(translator.llm_client.messages_seen))
+        self.assertEqual(1, len(translator.llm_client.messages_seen))
         self.assertTrue(all("Damage Health" not in messages[-1]["content"]
                             for messages in translator.llm_client.messages_seen))
 

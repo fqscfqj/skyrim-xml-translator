@@ -653,7 +653,12 @@ class ResponseParser:
         Makes up to 2 attempts if the followup itself fails to produce valid JSON.
         """
         _ = messages
-        safe_response = self._truncate_for_followup(response, 4000)
+        if len(response) > self._RELAXED_MAX_INPUT_CHARS:
+            log_emit(log_callback, self.config, "WARNING",
+                     "Skipping reformat for oversized response; never truncate translation content",
+                     module="response_parser", func="_try_followup_reformat")
+            return None
+        safe_response = response
         system_template = self.prompt_manager.get(
             "translator.reformat.system",
             "任务锚点：只从候选响应中定位已经存在的最终译文并原样复制；"
@@ -728,13 +733,6 @@ class ResponseParser:
                 return None
 
         return None
-
-    @staticmethod
-    def _truncate_for_followup(text: str, max_chars: int) -> str:
-        if len(text) <= max_chars:
-            return text
-        keep = max(0, max_chars - 24)
-        return text[:keep] + "\n...[truncated]"
 
     def _try_plain_text_fallback(self, response: str, original_text: str,
                                  log_callback: Optional[Callable] = None) -> Optional[str]:

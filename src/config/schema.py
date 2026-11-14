@@ -97,9 +97,6 @@ class GeneralConfig:
     mcm_auto_export: bool = True
     task_completion_sound_enabled: bool = False
     log_file: str = "logs/app.log"
-    long_text_chunking_enabled: bool = True
-    long_text_chunk_threshold_chars: int = 4000
-    long_text_chunk_target_chars: int = 1800
     prompt_cache_warmup_enabled: bool = True
     short_text_batch_enabled: bool = False
     short_text_batch_max_chars: int = 50
@@ -208,8 +205,6 @@ _RANGES: dict[tuple[str, str], tuple[float | None, float | None]] = {
     ("rag", "batch_prompt_max_chars"): (1, 1000000),
     ("rag", "glossary_entry_max_chars"): (0, 100000),
     ("rag", "short_text_glossary_max_chars"): (0, 100000),
-    ("general", "long_text_chunk_threshold_chars"): (1, 100000),
-    ("general", "long_text_chunk_target_chars"): (1, 100000),
     ("general", "short_text_batch_max_chars"): (1, 4000),
     ("general", "short_text_batch_size"): (1, 64),
     ("general", "short_text_batch_circuit_min_items"): (2, 10000),
@@ -337,18 +332,6 @@ def validate_config(raw: dict) -> list[str]:
             elif expected is dict:
                 if not isinstance(value, dict):
                     errors.append(f"'{section_name}.{key}' must be an object")
-
-    try:
-        general = raw.get("general") or {}
-        if isinstance(general, dict):
-            tgt = general.get("long_text_chunk_target_chars")
-            thr = general.get("long_text_chunk_threshold_chars")
-            if type(tgt) is int and type(thr) is int and tgt > thr:
-                errors.append(
-                    f"'general.long_text_chunk_target_chars' ({tgt}) exceeds "
-                    f"'general.long_text_chunk_threshold_chars' ({thr})")
-    except Exception:
-        pass
 
     return errors
 

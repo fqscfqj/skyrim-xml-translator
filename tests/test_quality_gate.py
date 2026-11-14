@@ -475,7 +475,7 @@ class _ScriptedLLM:
             {"translation": "\n\n".join(paragraphs)}, ensure_ascii=False)
 
 
-class LongTextChunkGateTests(unittest.TestCase):
+class LongTextQualityGateTests(unittest.TestCase):
     def setUp(self):
         self.tmpdir = tempfile.mkdtemp(prefix="dsh_quality_gate_")
 
@@ -495,60 +495,53 @@ class LongTextChunkGateTests(unittest.TestCase):
                 ["The old nord ruin hides a secret."] * 24))
         return "\n\n".join(paragraphs)
 
-    def test_bad_chunk_is_retried_with_evidence_and_alternating_roles(self):
+    def test_bad_long_text_is_retried_with_evidence_and_alternating_roles(self):
         llm = _ScriptedLLM(bad_calls=1)
         translator = self._translator(llm)
         source = self._long_source()
 
-        translation, debug = translator._translate_long_text(
+        translation, debug = translator.translate_text(
             source, use_rag=False, max_retries=1, return_debug_info=True)
 
         self.assertTrue(translation)
-        self.assertGreaterEqual(len(llm.calls), 3)
+        self.assertEqual(2, len(llm.calls))
         self.assertEqual("system", llm.calls[0][0]["role"])
         self.assertEqual("system", llm.calls[1][0]["role"])
         self.assertEqual("assistant", llm.calls[1][-2]["role"])
         self.assertEqual("user", llm.calls[1][-1]["role"])
         self.assertNotEqual(llm.calls[0], llm.calls[1])
         self.assertIn("需逐条消除的问题", llm.calls[1][-1]["content"])
-        first_chunk_attempts = [
-            attempt for attempt in debug["translation_attempts"]
-            if attempt.get("chunk_index") == 1
-        ]
-        self.assertEqual(2, len(first_chunk_attempts))
-        self.assertTrue(first_chunk_attempts[-1]["accepted"])
+        self.assertEqual(2, len(debug["translation_attempts"]))
+        self.assertFalse(debug["translation_attempts"][0]["accepted"])
+        self.assertTrue(debug["translation_attempts"][1]["accepted"])
+        self.assertNotIn("chunk_index", debug["translation_attempts"][0])
 
-    def test_failed_chunk_keeps_partial_translation_in_exception_and_debug(self):
-        llm = _ScriptedLLM(bad_from=2)
+    def test_failed_long_text_is_not_cached_after_quality_retries(self):
+        llm = _ScriptedLLM(bad_from=1)
         translator = self._translator(llm)
         source = self._long_source()
 
-        with self.assertRaises(RuntimeError) as raised:
-            translator._translate_long_text(
-                source, use_rag=False, max_retries=0, return_debug_info=True)
+        with self.assertRaisesRegex(RuntimeError, "quality check"):
+            translator.translate_text(
+                source, use_rag=False, max_retries=1, return_debug_info=True)
 
-        self.assertIn("partial_translation_len=", str(raised.exception))
-        self.assertNotIn("partial_translation_len=0;", str(raised.exception))
-        # Debug info is not returned when the call raises; the exception must
-        # still carry the partial-preservation evidence.
-        self.assertTrue(raised.exception.partial_translation)
-        self.assertEqual(
-            raised.exception.partial_translation,
-            raised.exception.debug_info["partial_translation"],
-        )
+        self.assertEqual(2, len(llm.calls))
+        self.assertEqual(0, translator._translation_cache.size())
 
-    def test_successful_long_text_keeps_paragraph_breaks(self):
+    def test_successful_long_text_keeps_paragraph_breaks_in_one_request(self):
         llm = _ScriptedLLM()
         translator = self._translator(llm)
         source = self._long_source()
 
-        translation, _debug = translator._translate_long_text(
+        translation, debug = translator.translate_text(
             source, use_rag=False, max_retries=0, return_debug_info=True)
 
+        self.assertEqual(1, len(llm.calls))
         self.assertGreaterEqual(
             translation.count("\n\n"), source.count("\n\n"))
         self.assertIsNone(
             QualityChecker().check_paragraph_preservation(source, translation))
+        self.assertEqual("success", debug["result_status"])
 
 
 class ParserRegressionTests(unittest.TestCase):

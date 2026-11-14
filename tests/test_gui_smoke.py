@@ -375,6 +375,58 @@ def test_update_table_row_marks_failed_when_node_write_raises(qt_app):
     assert any("Error updating row 0" in line for line in logs)
 
 
+def test_truncated_long_entry_preserves_existing_xml_and_gui_destination(qt_app, tmp_path):
+    from src.gui_main import Worker
+    from src.llm.client import ResponseTruncatedError
+    from src.safe_xml import etree
+    from src.xml_processor import XMLProcessor
+    from tests.test_translation_quality_v3 import _ScriptedLLM, _make_translator
+
+    source = "The old nord ruin hides a secret. " * 400
+    root = etree.Element("SSTXMLRessources")
+    content = etree.SubElement(root, "Content")
+    entry = etree.SubElement(content, "String")
+    etree.SubElement(entry, "EDID").text = "LONG_BOOK"
+    etree.SubElement(entry, "Source").text = source
+    etree.SubElement(entry, "Dest").text = "Existing complete translation"
+    original_bytes = etree.tostring(root, encoding="utf-8", xml_declaration=True)
+    fixture = tmp_path / "book.xml"
+    fixture.write_bytes(original_bytes)
+    processor = XMLProcessor()
+    assert processor.load_file(str(fixture))
+    node, entry_id, loaded_source, old_dest = next(iter(processor.get_strings()))
+
+    model = _ScriptedLLM([ResponseTruncatedError("length", content="unfinished output")])
+    translator = _make_translator(model)
+    worker = Worker([(0, loaded_source, {"entry_id": entry_id, "text_kind": "book"})], translator)
+    window = MainWindow.__new__(MainWindow)
+    window.worker = worker
+    window.current_processor = processor
+    window.stop_receiving_results = False
+    table = QTableWidget(1, 3)
+    table.setItem(0, 1, QTableWidgetItem(loaded_source))
+    dest_item = QTableWidgetItem(old_dest)
+    dest_item.setData(Qt.ItemDataRole.UserRole, node)
+    table.setItem(0, 2, dest_item)
+    window.trans_table = table
+    statuses = []
+    window._set_row_status = lambda *args: statuses.append(args)
+    worker.result_ready.connect(lambda *args: window.update_table_row(*args))
+    worker.row_failed.connect(lambda *args: window.update_table_row_failed(*args))
+    worker.run()
+
+    assert model.calls == 1
+    assert translator._translation_cache.size() == 0
+    assert statuses[0][0:2] == (0, MainWindow.ROW_STATUS_FAILED)
+    assert "incomplete" in statuses[0][2]
+    assert table.item(0, 2).text() == old_dest
+    assert next(iter(processor.get_strings()))[3] == old_dest
+    saved = tmp_path / "saved.xml"
+    assert processor.save_file(str(saved))
+    assert saved.read_bytes() == original_bytes
+    assert fixture.read_bytes() == original_bytes
+
+
 def test_validate_translation_path_accepts_windows_drive_colon(tmp_path):
     target = tmp_path / "mod.xml"
     target.write_text("<Strings/>", encoding="utf-8")

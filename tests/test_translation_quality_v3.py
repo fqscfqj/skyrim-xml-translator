@@ -142,35 +142,73 @@ class GlossaryAnchorRuntimeTests(unittest.TestCase):
         self.assertIn("glossary_anchor_coverage", translator.llm_client.messages_seen[1][-1]["content"])
 
 
-class TruncationSplitTests(unittest.TestCase):
-    def test_truncated_response_splits_source_and_concatenates_parts(self):
-        llm = _ScriptedLLM([
-            ResponseTruncatedError("length", model="test"),
-            '{"translation":"这是古老石门的第一段译文。"}',
-            '{"translation":"这是黎明第二道门的译文。"}',
-        ])
-        translator = _make_translator(llm)
-        source = (
-            "The first ancient gate is sealed by a powerful ward. "
-            "The second gate opens only at dawn."
-        )
+class FullEntryTranslationTests(unittest.TestCase):
+    def test_truncated_response_fails_once_without_split_retry_or_cache(self):
+        for source in (
+            "The ancient gate is sealed by a powerful ward.",
+            "The old nord ruin hides a secret. " * 400,
+        ):
+            for debug_enabled in (False, True):
+                with self.subTest(length=len(source), debug=debug_enabled):
+                    truncated = ResponseTruncatedError(
+                        "length", model="test", content='{"translation":"unfinished')
+                    llm = _ScriptedLLM([truncated, '{"translation":"should not run"}'])
+                    translator = _make_translator(llm)
+                    logs = []
+                    with self.assertRaises(ResponseTruncatedError) as caught:
+                        translator.translate_text(
+                            source, use_rag=False, max_retries=3,
+                            return_debug_info=debug_enabled, log_callback=logs.append)
+                    self.assertIs(truncated, caught.exception)
+                    self.assertEqual(1, llm.calls)
+                    self.assertEqual(0, translator._translation_cache.size())
+                    self.assertIn("No partial result was saved", str(caught.exception))
+                    self.assertTrue(any("incomplete" in line for line in logs))
+                    if debug_enabled:
+                        debug = caught.exception.debug_info
+                        self.assertEqual("failed", debug["result_status"])
+                        self.assertEqual(truncated.content, debug["truncated_response"])
+                        self.assertTrue(debug["translation_attempts"][0]["truncated"])
+                        self.assertFalse(debug["translation_attempts"][0]["accepted"])
+                        self.assertNotIn("truncation_split", debug)
 
-        translation, debug = translator.translate_text(
-            source, use_rag=False, max_retries=0, return_debug_info=True)
+    def test_legacy_chunk_configuration_cannot_limit_or_split_a_large_entry(self):
+        source = ("The old nord ruin hides a secret. " * 3200).strip()
+        expected = "古老的诺德遗迹隐藏着一个秘密。" * 3200
+        for enabled in (False, True):
+            with self.subTest(enabled=enabled):
+                config = _FakeConfig({
+                    ("general", "long_text_chunking_enabled"): enabled,
+                    ("general", "long_text_chunk_threshold_chars"): 10,
+                    ("general", "long_text_chunk_target_chars"): 5,
+                })
+                llm = _ScriptedLLM([json.dumps({"translation": expected})])
+                translator = _make_translator(llm, config=config)
+                result = translator.translate_text(source, use_rag=False, max_retries=0)
+                self.assertEqual(expected, result)
+                self.assertEqual(1, llm.calls)
+                self.assertIn(source, llm.messages_seen[0][1]["content"])
 
-        self.assertEqual(2, translator.llm_client.calls - 1)
-        self.assertIn("第一段译文", translation)
-        self.assertIn("第二道门", translation)
-        self.assertEqual(1, debug["truncation_split"]["depth"])
-        self.assertEqual(2, debug["truncation_split"]["parts"])
-        self.assertEqual("success", debug["result_status"])
-
-    def test_split_helper_keeps_concatenation_equal_to_source(self):
-        translator = _make_translator(_ScriptedLLM(['{"translation":"x"}']))
-        source = "First sentence here. Second sentence follows. Third one ends."
-        parts = translator._split_for_truncation(source)
-        self.assertEqual(2, len(parts))
-        self.assertEqual(source, "".join(parts))
+    def test_failed_batch_fallback_never_returns_the_source_as_a_translation(self):
+        for debug_enabled in (False, True):
+            with self.subTest(debug=debug_enabled):
+                llm = _ScriptedLLM([RuntimeError("provider unavailable")])
+                translator = _make_translator(llm)
+                translator.can_batch_translate = lambda *args, **kwargs: False
+                if debug_enabled:
+                    results = translator.translate_batch_texts(
+                        ["First line", "Second line"], use_rag=False,
+                        max_retries=0, return_debug_info=True)
+                    for translation, debug in results:
+                        self.assertEqual("", translation)
+                        self.assertEqual("failed", debug["result_status"])
+                        self.assertIn("provider unavailable", debug["error"])
+                else:
+                    with self.assertRaisesRegex(RuntimeError, "provider unavailable"):
+                        translator.translate_batch_texts(
+                            ["First line", "Second line"], use_rag=False,
+                            max_retries=0)
+                self.assertEqual(0, translator._translation_cache.size())
 
 
 class ScriptGateTests(unittest.TestCase):
@@ -870,8 +908,6 @@ class CachePolicyTests(unittest.TestCase):
             (("rag", "glossary_entry_max_chars"), 300),
             (("rag", "batch_prompt_max_chars"), 13000),
             (("rag", "latin_ratio_threshold"), 2.5),
-            (("general", "long_text_chunk_threshold_chars"), 5000),
-            (("general", "long_text_chunk_target_chars"), 2000),
             (("rag", "short_text_local_keywords"), False),
         ]
         for key, value in changes:

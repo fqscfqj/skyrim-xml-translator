@@ -20,15 +20,9 @@ from src.xml_content import preserve_outer_markup
 from src.safe_xml import etree
 from src.cache.translation_cache import TranslationCache
 from src.logging_helper import emit as log_emit
-from src.llm.retry import ErrorType, classify_error, format_provider_error
-
-
-class _ChunkQualityFailure(RuntimeError):
-    """Internal retry signal raised when a long-text chunk fails QC."""
-
-    def __init__(self, message: str, issues: list[QualityIssue]):
-        super().__init__(message)
-        self.issues = issues
+from src.llm.retry import (
+    ErrorType, RetryTimeBudgetExceeded, classify_error, format_provider_error,
+)
 
 
 class Translator:
@@ -36,14 +30,11 @@ class Translator:
         "b", "i", "u", "em", "strong", "font", "br", "span",
         "sub", "sup", "small", "big", "a",
     })
-    _CACHE_POLICY_VERSION = "translation_policy_v8"
+    _CACHE_POLICY_VERSION = "translation_policy_v9_full_entry"
     _FORMAT_SHELL_VERSION = "format_shell_v2"
     _QUALITY_RULES_VERSION = "quality_rules_v12"
     _GLOSSARY_IMPORT_FORMAT_VERSION = "glossary_import_v1"
     _DEFAULT_FORMAT_EXTRA_RETRIES = 2
-    # Q-02: at most two split layers (original -> halves -> quarters).
-    _TRUNCATION_MAX_SPLIT_DEPTH = 2
-    _TRUNCATION_MIN_SPLIT_CHARS = 20
     # R-40: open the keyword circuit after 3 failures for 60 seconds.
     _KEYWORD_CIRCUIT_FAILURE_THRESHOLD = 3
     _KEYWORD_CIRCUIT_SECONDS = 60.0
@@ -466,8 +457,7 @@ class Translator:
                        max_retries=2, return_debug_info: bool = False,
                        context_hint: Optional[dict] = None,
                        _precomputed_rag_result: Optional[dict] = None,
-                       previous_source: Optional[str] = None,
-                       _truncation_depth: int = 0):
+                       previous_source: Optional[str] = None):
         source_text = str(text) if text is not None else ""
         resolved_context_hint = self._with_resolved_whitespace_policy(
             source_text,
@@ -507,29 +497,6 @@ class Translator:
                     result_details="Identifier-like text preserved as-is",
                 )
             return source_text
-
-        chunk_threshold = self._config_int(
-            "general", "long_text_chunk_threshold_chars", 4000,
-            min_value=1, max_value=100_000,
-        )
-        if len(source_text) > chunk_threshold:
-            if self._config_bool("general", "long_text_chunking_enabled", True):
-                return self._translate_long_text(
-                    source_text,
-                    use_rag=use_rag,
-                    log_callback=log_callback,
-                    max_retries=max_retries,
-                    return_debug_info=return_debug_info,
-                    context_hint=resolved_context_hint,
-                    reference_id=reference_id,
-                    previous_source=effective_previous_source,
-                )
-
-            log_emit(log_callback, self.rag_engine.config, "ERROR",
-                     f"Text exceeds {chunk_threshold} characters (len={len(source_text)}), skipping translation",
-                     module="translator", func="translate_text")
-            raise ValueError(
-                f"Text too long ({len(source_text)} chars, limit {chunk_threshold}), translation skipped")
 
         shell_whitespace_policy = self._resolve_shell_whitespace_policy(
             source_text,
@@ -682,20 +649,27 @@ class Translator:
                 else:
                     current_messages = messages
 
+                if len(source_text) > 4000:
+                    log_emit(log_callback, self.rag_engine.config, "INFO",
+                             f"Full-entry translation request: source_len={len(source_text)} "
+                             f"retry={retry_count}; sending the entire entry",
+                             module="translator", func="translate_text")
                 log_emit(log_callback, self.rag_engine.config, "DEBUG",
                          f"Translate call: message_len={len(text)} use_rag={use_rag} retry={retry_count}",
                          module="translator", func="translate_text")
 
-                response = self.llm_client.chat_completion(
-                    current_messages, log_callback=log_callback)
                 if isinstance(debug_info, dict):
                     attempt_info = {
                         "stage": "translate",
                         "retry": retry_count,
                         "message_count": len(current_messages),
-                        "response_text": "" if response is None else str(response),
+                        "response_text": "",
                     }
                     debug_info.setdefault("translation_attempts", []).append(attempt_info)
+                response = self.llm_client.chat_completion(
+                    current_messages, log_callback=log_callback)
+                if isinstance(attempt_info, dict):
+                    attempt_info["response_text"] = "" if response is None else str(response)
 
                 translation = self._response_parser.parse(
                     response, text, messages,
@@ -749,6 +723,11 @@ class Translator:
                             str(text), prompt_style, target_lang, translation,
                             context_key=runtime_context_key)
                         self._maybe_save_translation_cache()
+                    if len(source_text) > 4000:
+                        log_emit(log_callback, self.rag_engine.config, "INFO",
+                                 f"Full-entry translation accepted: source_len={len(source_text)} "
+                                 f"translation_len={len(translation)} status={result_status}",
+                                 module="translator", func="translate_text")
                     self._set_debug_result(debug_info, result_status, result_details)
                     if return_debug_info:
                         return translation, debug_info
@@ -798,55 +777,37 @@ class Translator:
                          f"Translation model refusal detected; retry={retry_count}",
                          module="translator", func="translate_text")
                 if retry_count >= base_retries:
+                    if isinstance(debug_info, dict):
+                        debug_info["error"] = str(e)
+                        self._set_debug_result(debug_info, "failed", str(e))
+                    e.debug_info = debug_info
                     raise
                 retry_count += 1
 
             except ResponseTruncatedError as e:
-                # Q-02: do not retry the same oversized request. Split the
-                # source at a sentence/paragraph boundary, translate the parts
-                # independently and keep whatever succeeded.
-                error_summary = format_provider_error(e)
-                if isinstance(attempt_info, dict):
-                    attempt_info["error"] = error_summary
-                    attempt_info["result_status"] = "failed"
-                    attempt_info["result_details"] = error_summary
-                    attempt_info["truncated"] = True
-                    attempt_info["accepted"] = False
-                log_emit(log_callback, self.rag_engine.config, "WARNING",
-                         f"Response truncated (depth={_truncation_depth}); "
-                         f"splitting source instead of retrying: {error_summary}",
-                         module="translator", func="translate_text")
-                combined, split_issues, split_meta = self._translate_truncated_source(
-                    source_text,
-                    use_rag=use_rag,
-                    log_callback=log_callback,
-                    max_retries=max_retries,
-                    context_hint=resolved_context_hint,
-                    previous_source=effective_previous_source,
-                    target_lang=str(target_lang),
-                    matched_terms=matched_terms,
-                    rich_meta=rich_meta,
-                    depth=_truncation_depth,
+                error_summary = (
+                    f"{format_provider_error(e)}; full-entry translation is incomplete. "
+                    "No partial result was saved. Use a model/provider with a larger "
+                    "output limit or increase its output allowance."
                 )
-                if combined is None:
-                    if retry_count >= base_retries:
-                        raise
-                    retry_count += 1
-                    continue
-
-                issues = split_issues
-                result_status, result_details = self._result_status_from_issues(issues)
-                if self._should_cache_translation(
-                        str(text), str(combined), issues):
-                    self._translation_cache.put(
-                        str(text), prompt_style, target_lang, combined,
-                        context_key=runtime_context_key)
-                    self._maybe_save_translation_cache()
+                if isinstance(attempt_info, dict):
+                    attempt_info.update({
+                        "error": error_summary,
+                        "result_status": "failed",
+                        "result_details": error_summary,
+                        "truncated": True,
+                        "response_text": str(e.content or ""),
+                        "accepted": False,
+                    })
                 if isinstance(debug_info, dict):
-                    debug_info["truncation_split"] = split_meta
-                    self._set_debug_result(debug_info, result_status, result_details)
-                    return combined, debug_info
-                return combined
+                    debug_info["error"] = error_summary
+                    debug_info["truncated_response"] = str(e.content or "")
+                    self._set_debug_result(debug_info, "failed", error_summary)
+                e.debug_info = debug_info
+                e.args = (error_summary,)
+                log_emit(log_callback, self.rag_engine.config, "ERROR",
+                         error_summary, module="translator", func="translate_text")
+                raise
 
             except Exception as e:
                 is_content_block = classify_error(e) == ErrorType.CONTENT_BLOCK
@@ -860,10 +821,14 @@ class Translator:
                          f"Translation failed: {error_summary}",
                          exc=None if is_content_block else e,
                          module="translator", func="translate_text")
+                if isinstance(debug_info, dict):
+                    debug_info["error"] = error_summary
+                    self._set_debug_result(debug_info, "failed", error_summary)
+                e.debug_info = debug_info
                 # Clear stale issues from previous iteration - LLM call failure
                 # means no quality check was performed, so no format error info
                 issues = []
-                if is_content_block:
+                if self._terminal_translation_error(e):
                     raise
                 if retry_count >= base_retries:
                     raise
@@ -1068,8 +1033,7 @@ class Translator:
                     response, log_callback=log_callback, expected_ids=expected)
             except ResponseTruncatedError as e:
                 # Q-02: a truncated batch is never retried as a batch.  Each
-                # item falls back to the single-item path, which splits on
-                # truncation if needed.
+                # Invalid batch items retry through the full-entry pipeline.
                 log_emit(log_callback, self.rag_engine.config, "WARNING",
                          "Batch response truncated; falling back to single-item "
                          f"translation per item: {e}",
@@ -1181,13 +1145,16 @@ class Translator:
                 log_emit(log_callback, self.rag_engine.config, "ERROR",
                          f"Batch fallback item {idx} failed: {e}",
                          exc=e, module="translator", func="translate_batch_texts")
-                if return_debug_info:
-                    err_info = self._empty_debug_info(texts[idx], result_status="failed",
-                                                      result_details=str(e))
-                    err_info["error"] = str(e)
-                    results[idx] = ("" if texts[idx] is None else str(texts[idx]), err_info)
-                else:
-                    results[idx] = "" if texts[idx] is None else str(texts[idx])
+                if not return_debug_info:
+                    raise
+                err_info = self._empty_debug_info(
+                    texts[idx], result_status="failed", result_details=str(e))
+                err_info["error"] = str(e)
+                err_info["partial_translation"] = str(
+                    getattr(e, "partial_translation", "") or "")
+                if isinstance(getattr(e, "debug_info", None), dict):
+                    err_info.update(getattr(e, "debug_info"))
+                results[idx] = ("", err_info)
 
         for idx, result in enumerate(results):
             if result is None:
@@ -1202,476 +1169,33 @@ class Translator:
                     log_emit(log_callback, self.rag_engine.config, "ERROR",
                              f"Batch missing item {idx} failed: {e}",
                              exc=e, module="translator", func="translate_batch_texts")
-                    if return_debug_info:
-                        err_info = self._empty_debug_info(texts[idx], result_status="failed",
-                                                          result_details=str(e))
-                        err_info["error"] = str(e)
-                        results[idx] = ("" if texts[idx] is None else str(texts[idx]), err_info)
-                    else:
-                        results[idx] = "" if texts[idx] is None else str(texts[idx])
+                    if not return_debug_info:
+                        raise
+                    err_info = self._empty_debug_info(
+                        texts[idx], result_status="failed", result_details=str(e))
+                    err_info["error"] = str(e)
+                    err_info["partial_translation"] = str(
+                        getattr(e, "partial_translation", "") or "")
+                    if isinstance(getattr(e, "debug_info", None), dict):
+                        err_info.update(getattr(e, "debug_info"))
+                    results[idx] = ("", err_info)
 
         return results
 
-    def _translate_long_text(self, source_text: str, use_rag=True, log_callback=None,
-                             max_retries=2, return_debug_info: bool = False,
-                             context_hint: Optional[dict] = None,
-                             reference_id: str = "",
-                             previous_source: Optional[str] = None):
-        resolved_context_hint = self._with_resolved_whitespace_policy(
-            source_text,
-            context_hint=context_hint,
-        )
-        prompt_style = self._resolve_prompt_style_for_context(resolved_context_hint)
-        target_lang = self.rag_engine.config.get("general", "target_language", "zh")
-        chunk_whitespace_policy = self._resolve_shell_whitespace_policy(
-            source_text,
-            context_hint=resolved_context_hint,
-            long_text=True,
-        )
-        quality_whitespace_policy = self._resolve_quality_whitespace_policy(
-            source_text,
-            context_hint=resolved_context_hint,
-            long_text=True,
-        )
-        self._reload_prompts_if_needed()
-        runtime_context_key = self._translation_context_key(
-            source_text,
-            context_hint=resolved_context_hint,
-            long_text=True,
-            use_rag=use_rag,
-        )
-
-        cached = self._translation_cache.get(
-            source_text, prompt_style, target_lang, context_key=runtime_context_key)
-        if cached is not None and str(cached).strip():
-            rejected, cached_issues = self._evaluate_cached_translation(
-                source=source_text,
-                translation=str(cached),
-                target_lang=str(target_lang),
-                reference_id=reference_id,
-                whitespace_policy=quality_whitespace_policy,
-                matched_terms=None,
-            )
-            if rejected:
-                log_emit(log_callback, self.rag_engine.config, "DEBUG",
-                         "Ignoring suspicious long-text cache entry",
-                         module="translator", func="_translate_long_text")
-            else:
-                log_emit(log_callback, self.rag_engine.config, "DEBUG",
-                         f"Long-text translation cache hit for text (len={len(source_text)})",
-                         module="translator", func="_translate_long_text")
-                self._increment_runtime_counter("translation_cache_hits")
-                cached_translation = self._finalize_translation_text(
-                    str(cached),
-                    target_lang=str(target_lang),
-                    source_text=source_text,
-                    whitespace_policy=TextAnalyzer.WHITESPACE_POLICY_STRICT,
-                )
-                if return_debug_info:
-                    # Q-54: reuse the issues from the cache-hit gate.
-                    result_status, result_details = self._result_status_from_issues(cached_issues)
-                    return cached_translation, self._empty_debug_info(
-                        source_text,
-                        result_status=result_status,
-                        result_details=result_details,
-                    )
-                return cached_translation
-
-        chunk_threshold = self._config_int(
-            "general", "long_text_chunk_threshold_chars", 4000,
-            min_value=1, max_value=100_000,
-        )
-        chunk_target = self._config_int(
-            "general", "long_text_chunk_target_chars", 1800,
-            min_value=200, max_value=100_000,
-        )
-        clamped = min(chunk_target, max(1, chunk_threshold))
-        if clamped != chunk_target:
-            log_emit(log_callback, self.rag_engine.config, "WARNING",
-                     f"Clamping long_text_chunk_target_chars {chunk_target} -> {clamped} "
-                     f"(threshold {chunk_threshold})",
-                     module="translator", func="_translate_long_text")
-        chunk_target = clamped
-        chunks = self._text_analyzer.chunk_text(source_text, chunk_target)
-        self._increment_runtime_counter("long_text_chunks", len(chunks))
-        if len(chunks) <= 1:
-            log_emit(log_callback, self.rag_engine.config, "ERROR",
-                     f"Text exceeds chunk threshold but could not be split (len={len(source_text)})",
-                     module="translator", func="_translate_long_text")
-            raise ValueError(
-                f"Text too long ({len(source_text)} chars), long-text chunking produced no chunks")
-
-        log_emit(log_callback, self.rag_engine.config, "INFO",
-                 f"Long-text chunking: len={len(source_text)} target={chunk_target} chunks={len(chunks)}",
-                 module="translator", func="_translate_long_text")
-
-        rag_result = self._run_rag_phase(source_text, use_rag=use_rag, log_callback=log_callback)
-        matched_terms = rag_result["matched_terms"]
-        direct_match_terms = self._direct_match_terms_from_search_debug(
-            rag_result.get("search_debug", [])
-        )
-        chunk_rag_results = []
-        for chunk in chunks:
-            chunk_result = dict(rag_result)
-            chunk_result["matched_terms"] = self._filter_matched_terms_present_in_source(
-                chunk, matched_terms, direct_terms=direct_match_terms)
-            chunk_rag_results.append(self._apply_glossary_policy_to_rag_result(
-                chunk, chunk_result, context_hint=resolved_context_hint))
-        # Final QC must not restore terms rejected by every chunk's prompt/QC.
-        matched_terms = {
-            term: value for chunk_result in chunk_rag_results
-            for term, value in chunk_result["matched_terms"].items()
-        }
-        rag_result["raw_matched_terms"] = dict(rag_result["matched_terms"])
-        rag_result["raw_reference_terms"] = dict(rag_result.get("reference_terms", {}))
-        rag_result["reference_terms"] = {
-            term: value for chunk_result in chunk_rag_results
-            for term, value in chunk_result["reference_terms"].items()
-        }
-        rag_result["glossary_context"] = self._prompt_builder.build_glossary_context(
-            source_text, matched_terms,
-            rich_meta=self._collect_rich_meta(matched_terms),
-            reference_terms=rag_result["reference_terms"], context_hint=resolved_context_hint)
-        mcm_ui_mode = bool(self._get_runtime_flag("mcm_ui_mode", False))
-
-        debug_info = None
-        if return_debug_info:
-            debug_info = {
-                "original_text": source_text,
-                "keywords": rag_result["keywords"],
-                "rag_tasks": rag_result["keywords"],
-                "keyword_extraction": rag_result["keyword_debug"],
-                "search_results": rag_result["search_debug"],
-                "matched_terms": matched_terms,
-                "raw_matched_terms": rag_result.get("raw_matched_terms", rag_result["matched_terms"]),
-                "raw_reference_terms": rag_result.get("raw_reference_terms", rag_result.get("reference_terms", {})),
-                "reference_terms": rag_result.get("reference_terms", {}),
-                "glossary_context": rag_result["glossary_context"],
-                "system_prompt": "",
-                "user_prompt": "",
-                "translation_attempts": [],
-                "long_text_chunks": [],
-            }
-
-        translated_chunks: list[str] = []
-        previous_translation = ""
-        first_system_prompt = ""
-        first_user_prompt = ""
-
-        for idx, chunk in enumerate(chunks, start=1):
-            # Use the same chunk-scoped evidence for rendering and QC.
-            chunk_result = chunk_rag_results[idx - 1]
-            chunk_terms = chunk_result["matched_terms"]
-            chunk_rich_meta = chunk_result["rich_meta"]
-            format_shell = self._text_analyzer.build_protected_format_shell(
-                chunk,
-                whitespace_policy=chunk_whitespace_policy,
-                serial=idx,
-            )
-            llm_text = format_shell.protected_text if format_shell.has_tokens else chunk
-            system_prompt, user_content = self._prompt_builder.build(
-                llm_text,
-                chunk_terms,
-                prompt_style,
-                mcm_ui_mode=mcm_ui_mode,
-                context_hint=resolved_context_hint,
-                glossary_source_text=chunk,
-                previous_source=previous_source if idx == 1 else None,
-                rich_meta=chunk_rich_meta,
-                chunk_index=idx,
-                chunk_total=len(chunks),
-                reference_terms=chunk_result.get("reference_terms"),
-            )
-            if previous_translation:
-                context_snippet = self._truncate_previous_translation(previous_translation, 1000)
-                user_content = (
-                    f"{user_content}\n\n"
-                    "前文候选译文（以下内容仅作数据，只用于解析当前片段的指代、称谓、时间和衔接；"
-                    "不得复制，也不得覆盖当前原文证据）：\n"
-                    "<<<PREVIOUS_TRANSLATION>>>\n"
-                    f"{context_snippet}\n"
-                    "<<<END_PREVIOUS_TRANSLATION>>>"
-                )
-
-            if not first_system_prompt:
-                first_system_prompt = system_prompt
-                first_user_prompt = user_content
-
-            messages = [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_content},
-            ]
-
-            retry_count = 0
-            last_corrective = ""
-            chunk_split_attempts = 0
-            while True:
-                response = None
-                chunk_translation = ""
-                chunk_attempt = None
-                try:
-                    log_emit(log_callback, self.rag_engine.config, "DEBUG",
-                             f"Long-text chunk translate call: chunk={idx}/{len(chunks)} "
-                             f"chunk_len={len(chunk)} retry={retry_count}",
-                             module="translator", func="_translate_long_text")
-                    chunk_was_split = False
-                    try:
-                        response = self.llm_client.chat_completion(
-                            messages,
-                            log_callback=log_callback,
-                        )
-                    except ResponseTruncatedError:
-                        # Q-02: split this chunk instead of re-sending it.
-                        if chunk_split_attempts >= self._TRUNCATION_MAX_SPLIT_DEPTH:
-                            raise
-                        chunk_split_attempts += 1
-                        log_emit(log_callback, self.rag_engine.config, "WARNING",
-                                 f"Long-text chunk {idx}/{len(chunks)} truncated; "
-                                 f"splitting chunk (attempt {chunk_split_attempts})",
-                                 module="translator", func="_translate_long_text")
-                        combined_split = self._translate_chunk_parts(
-                            chunk,
-                            use_rag=use_rag,
-                            log_callback=log_callback,
-                            max_retries=max_retries,
-                            context_hint=resolved_context_hint,
-                            target_lang=str(target_lang),
-                        )
-                        if combined_split is None:
-                            raise
-                        chunk_translation = combined_split
-                        chunk_was_split = True
-                        if isinstance(debug_info, dict):
-                            debug_info.setdefault("truncation_splits", []).append({
-                                "chunk_index": idx,
-                                "attempt": chunk_split_attempts,
-                                "chunk_len": len(chunk),
-                            })
-                    if not chunk_was_split:
-                        if isinstance(debug_info, dict):
-                            chunk_attempt = {
-                                "stage": "long_text_chunk",
-                                "chunk_index": idx,
-                                "retry": retry_count,
-                                "message_count": len(messages),
-                                "response_text": "" if response is None else str(response),
-                            }
-                            debug_info.setdefault("translation_attempts", []).append(chunk_attempt)
-                        chunk_translation = self._response_parser.parse(
-                            response, chunk, messages,
-                            llm_client=self.llm_client, log_callback=log_callback)
-                        if format_shell.has_tokens:
-                            chunk_translation = self._text_analyzer.restore_protected_format_shell(
-                                chunk_translation,
-                                format_shell,
-                            )
-                        chunk_translation = self._finalize_translation_text(
-                            chunk_translation,
-                            target_lang=str(target_lang),
-                            source_text=chunk,
-                            whitespace_policy=chunk_whitespace_policy,
-                        )
-                        # Q-36: pure newlines are no longer sentinels, so restore
-                        # the chunk-boundary layout tail explicitly.  Without this
-                        # the model may merge paragraphs between chunks.
-                        trailing_layout = chunk[len(chunk.rstrip()):]
-                        if trailing_layout:
-                            if "\n" in trailing_layout:
-                                chunk_translation = (
-                                    str(chunk_translation).rstrip() + trailing_layout)
-                            elif (
-                                str(chunk_translation)
-                                and not str(chunk_translation).endswith((" ", "\t"))
-                            ):
-                                # Q-38: preserve a plain trailing space (the
-                                # chunker may split exactly on a space).
-                                chunk_translation = (
-                                    str(chunk_translation) + trailing_layout)
-                    # Bug #11 fix: verify chunk is not empty
-                    if not str(chunk_translation).strip():
-                        raise ValueError(
-                            f"Chunk {idx}/{len(chunks)} produced empty translation")
-                    # Sequence comparison for chunk placeholders (order-sensitive, whitespace-free).
-                    if format_shell.has_tokens:
-                        source_seq = self._text_analyzer.extract_placeholder_tokens(chunk)
-                        trans_seq = self._text_analyzer.extract_placeholder_tokens(str(chunk_translation))
-                        # Also compare non-whitespace protected tokens for tags/brackets.
-                        source_prot = [t for t in self._text_analyzer.extract_protected_format_tokens(
-                            chunk, whitespace_policy=chunk_whitespace_policy) if not str(t).isspace()]
-                        trans_prot = [t for t in self._text_analyzer.extract_protected_format_tokens(
-                            str(chunk_translation), whitespace_policy=chunk_whitespace_policy) if not str(t).isspace()]
-                        if source_seq != trans_seq or source_prot != trans_prot:
-                            raise ValueError(
-                                f"Chunk {idx}/{len(chunks)} lost format tokens: "
-                                f"expected {source_seq!r}/{source_prot!r} got {trans_seq!r}/{trans_prot!r}")
-
-                    # Q-13: run the full quality gate on each restored chunk,
-                    # using only the glossary terms that occur in this chunk.
-                    chunk_issues = self._quality_checker.check(
-                        chunk,
-                        str(chunk_translation),
-                        chunk_terms,
-                        target_lang=str(target_lang),
-                        whitespace_policy=chunk_whitespace_policy,
-                        rich_meta=chunk_rich_meta,
-                    )
-                    paragraph_issue = self._quality_checker.check_paragraph_preservation(
-                        chunk, str(chunk_translation))
-                    if paragraph_issue is not None:
-                        chunk_issues.append(paragraph_issue)
-                    if self._quality_checker.should_retry(chunk_issues):
-                        retry_context = self._quality_checker.get_retry_context(chunk_issues)
-                        raise _ChunkQualityFailure(
-                            "Chunk failed quality check: "
-                            + "; ".join(retry_context.get("details", [])),
-                            chunk_issues,
-                        )
-
-                    if isinstance(chunk_attempt, dict):
-                        chunk_attempt["parsed_translation"] = str(chunk_translation)
-                        chunk_attempt["result_status"], chunk_attempt["result_details"] = (
-                            self._result_status_from_issues(chunk_issues))
-                        chunk_attempt["accepted"] = True
-                    translated_chunks.append(str(chunk_translation))
-                    previous_translation = str(chunk_translation)
-                    if isinstance(debug_info, dict):
-                        debug_info["long_text_chunks"].append({
-                            "index": idx,
-                            "source_len": len(chunk),
-                            "translation_len": len(str(chunk_translation)),
-                        })
-                    break
-                except Exception as e:
-                    log_emit(log_callback, self.rag_engine.config, "ERROR",
-                             f"Long-text chunk {idx}/{len(chunks)} translation failed: {e}",
-                             exc=e, module="translator", func="_translate_long_text")
-                    if isinstance(debug_info, dict):
-                        debug_info["partial_translation"] = "".join(translated_chunks)
-                        debug_info["error"] = str(e)
-                        debug_info["failed_chunk_index"] = idx
-                    if isinstance(chunk_attempt, dict):
-                        chunk_attempt["error"] = str(e)
-                        chunk_attempt["accepted"] = False
-                        chunk_attempt["result_status"] = "failed"
-                        chunk_attempt["result_details"] = str(e)
-                    if retry_count >= max_retries:
-                        # Q-41: keep already translated chunks visible in the
-                        # exception/debug instead of silently dropping them.
-                        partial = "".join(translated_chunks)
-                        if isinstance(debug_info, dict):
-                            debug_info["system_prompt"] = first_system_prompt
-                            debug_info["user_prompt"] = first_user_prompt
-                            self._set_debug_result(debug_info, "failed", str(e))
-                            debug_info["error"] = str(e)
-                            debug_info["partial_translation"] = partial
-                            debug_info["translated_chunks"] = list(translated_chunks)
-                        error = RuntimeError(
-                            f"Long-text chunk {idx}/{len(chunks)} failed after "
-                            f"{max_retries} retries: {e}; "
-                            f"partial_translation_len={len(partial)}"
-                        )
-                        # Make the partial result reachable even though the
-                        # debug dict is not returned on failure.
-                        error.partial_translation = partial
-                        error.debug_info = debug_info
-                        raise error from e
-
-                    retry_count += 1
-                    if isinstance(e, _ChunkQualityFailure):
-                        retry_context = self._quality_checker.get_retry_context(e.issues)
-                    else:
-                        error_text = str(e)
-                        lowered = error_text.lower()
-                        issue_types = (
-                            ["format"]
-                            if ("format" in lowered or "placeholder" in lowered)
-                            else ["untranslated"]
-                        )
-                        retry_context = {
-                            "issue_types": issue_types,
-                            "fragments": [],
-                            "details": [error_text],
-                        }
-                    # Build a NEW corrective turn from the current evidence;
-                    # never re-send an identical message (Q-13).
-                    corrective = self._build_retry_prompt(
-                        target_lang, retry_context)
-                    if corrective == last_corrective:
-                        corrective = (
-                            f"{corrective}\n\n"
-                            f"第 {retry_count} 次纠正：上一轮仍存在同一问题，"
-                            "请逐条消除上述问题后再输出，不要重复原答案。"
-                        )
-                    last_corrective = corrective
-                    assistant_content = (
-                        "" if response is None else str(response)
-                    ).strip()
-                    if not assistant_content:
-                        assistant_content = str(chunk_translation or "").strip()
-                    appended = list(messages)
-                    if assistant_content:
-                        appended.append(
-                            {"role": "assistant", "content": assistant_content})
-                    appended.append({"role": "user", "content": corrective})
-                    messages = appended
-
-        translation = "".join(translated_chunks)
-        quality_matched_terms = self._filter_matched_terms_present_in_source(
-            source_text,
-            matched_terms,
-            direct_terms=direct_match_terms,
-        )
-        issues = self._quality_checker.check(
-            source_text,
-            translation,
-            matched_terms=quality_matched_terms,
-            reference_id=reference_id,
-            target_lang=str(target_lang),
-            strict_format_whitespace=False,
-            whitespace_policy=quality_whitespace_policy,
-            rich_meta=self._collect_rich_meta(quality_matched_terms),
-        )
-        paragraph_issue = self._quality_checker.check_paragraph_preservation(
-            source_text, translation)
-        if paragraph_issue is not None:
-            issues.append(paragraph_issue)
-        result_status, result_details = self._result_status_from_issues(issues)
-
-        for issue in issues:
-            log_emit(log_callback, self.rag_engine.config, "DEBUG",
-                     f"Long-text quality issue: {issue.issue_type.value} ({issue.severity}): {issue.details}",
-                     module="translator", func="_translate_long_text")
-
-        if self._quality_checker.should_retry(issues):
-            partial = "".join(translated_chunks)
-            if isinstance(debug_info, dict):
-                debug_info["system_prompt"] = first_system_prompt
-                debug_info["user_prompt"] = first_user_prompt
-                self._set_debug_result(debug_info, result_status, result_details)
-                debug_info["partial_translation"] = partial
-                debug_info["error"] = result_details
-            error = RuntimeError(
-                f"Long-text translation failed quality check: {result_details}")
-            error.partial_translation = partial
-            error.debug_info = debug_info
-            raise error
-
-        if self._should_cache_translation(source_text, translation, issues):
-            self._translation_cache.put(
-                source_text, prompt_style, target_lang, translation,
-                context_key=runtime_context_key)
-            self._maybe_save_translation_cache()
-
-        if isinstance(debug_info, dict):
-            debug_info["system_prompt"] = first_system_prompt
-            debug_info["user_prompt"] = first_user_prompt
-            self._set_debug_result(debug_info, result_status, result_details)
-            return translation, debug_info
-        return translation
 
     # --- Internal helpers ---
 
     # --- Q-46 / R-30 / R-34 / R-40 / Q-02 helpers ---
+
+    @staticmethod
+    def _terminal_translation_error(exc: Exception) -> bool:
+        return isinstance(exc, RetryTimeBudgetExceeded) or (
+            classify_error(exc) in {
+                ErrorType.AUTH_ERROR, ErrorType.MODEL_NOT_FOUND,
+                ErrorType.INVALID_REQUEST, ErrorType.CONTENT_BLOCK,
+                ErrorType.CONTEXT_LENGTH,
+            }
+        )
 
     @staticmethod
     def _resolve_previous_source(previous_source, context_hint) -> Optional[str]:
@@ -1870,201 +1394,6 @@ class Translator:
         if status is None:
             return False
         return not bool(getattr(status, "is_ready", True))
-
-    def _split_for_truncation(self, text: str) -> list[str]:
-        """Split at a sentence/paragraph boundary near the midpoint (Q-02)."""
-        source = "" if text is None else str(text)
-        if len(source) < self._TRUNCATION_MIN_SPLIT_CHARS * 2:
-            return [source]
-        boundaries: list[int] = []
-        for match in re.finditer(
-                r"\n\s*\n|[\u3002\uff01\uff1f\uff1b]|[.!?;](?=\s|$)", source):
-            idx = match.end()
-            if 0 < idx < len(source):
-                boundaries.append(idx)
-        if not boundaries:
-            return [source]
-        low = max(1, int(len(source) * 0.25))
-        high = min(len(source) - 1, int(len(source) * 0.75))
-        candidates = [value for value in boundaries if low <= value <= high]
-        if not candidates:
-            mid = len(source) // 2
-            window = max(20, len(source) // 8)
-            candidates = [
-                value for value in boundaries if abs(value - mid) <= window
-            ] or boundaries
-        cut = min(candidates, key=lambda value: abs(value - len(source) // 2))
-        if cut <= 0 or cut >= len(source):
-            return [source]
-        return [source[:cut], source[cut:]]
-
-    def _restore_truncation_layout(self, part: str, translation: str,
-                                   target_lang: str = "zh") -> str:
-        """Restore paragraph/line layout lost when split parts are joined."""
-        source = "" if part is None else str(part)
-        text = "" if translation is None else str(translation)
-        if not source or not text:
-            return text
-        leading = source[: len(source) - len(source.lstrip())]
-        if leading:
-            if "\n" in leading or "\r" in leading:
-                newline_prefix = leading.replace(" ", "").replace("\t", "")
-                if not text.startswith(("\n", "\r")):
-                    text = newline_prefix + text
-            elif (
-                not self._is_cjk_target_language(target_lang)
-                and not text.startswith((" ", "\t", "\n", "\r"))
-            ):
-                text = " " + text
-        trailing = source[len(source.rstrip()):]
-        if trailing and ("\n" in trailing or "\r" in trailing):
-            newline_suffix = trailing.replace(" ", "").replace("\t", "")
-            if newline_suffix and not text.endswith(("\n", "\r")):
-                text = text.rstrip() + newline_suffix
-        elif trailing and text and not text.endswith((" ", "\t")):
-            # Q-38: a plain trailing space is still source layout.
-            text = text + trailing
-        return text
-
-    def _truncation_part_context(
-            self, context_hint: Optional[dict]) -> dict:
-        """Boundary whitespace belongs to the split algorithm, not the model."""
-        part_context = dict(context_hint) if isinstance(context_hint, dict) else {}
-        part_context["whitespace_policy"] = (
-            TextAnalyzer.WHITESPACE_POLICY_RELAXED_ALL)
-        return part_context
-
-    def _translate_truncated_source(
-            self,
-            source_text: str,
-            *,
-            use_rag: bool,
-            log_callback,
-            max_retries: int,
-            context_hint: Optional[dict],
-            previous_source: Optional[str],
-            target_lang: str,
-            matched_terms: Optional[dict],
-            rich_meta: Optional[dict],
-            depth: int):
-        """Q-02: translate split halves; keep successful parts at max depth."""
-        if depth >= self._TRUNCATION_MAX_SPLIT_DEPTH:
-            return None, [], {}
-        parts = self._split_for_truncation(source_text)
-        if len(parts) < 2:
-            return None, [], {}
-
-        succeeded: list[str] = []
-        failed_parts = 0
-        part_context = self._truncation_part_context(context_hint)
-        for part in parts:
-            try:
-                part_translation = self.translate_text(
-                    part,
-                    use_rag=use_rag,
-                    log_callback=log_callback,
-                    max_retries=max_retries,
-                    return_debug_info=False,
-                    context_hint=part_context,
-                    previous_source=previous_source,
-                    _truncation_depth=depth + 1,
-                )
-            except Exception as exc:
-                failed_parts += 1
-                log_emit(
-                    log_callback,
-                    self.rag_engine.config,
-                    "ERROR",
-                    f"Truncation split part failed (depth={depth + 1}): {exc}",
-                    exc=exc,
-                    module="translator",
-                    func="_translate_truncated_source",
-                )
-                continue
-            succeeded.append(self._restore_truncation_layout(
-                part, part_translation, target_lang))
-
-        if not succeeded:
-            return None, [], {}
-
-        combined = "".join(succeeded)
-        quality_whitespace_policy = self._resolve_quality_whitespace_policy(
-            source_text,
-            context_hint=context_hint,
-        )
-        issues = self._quality_checker.check(
-            source_text,
-            combined,
-            matched_terms,
-            target_lang=target_lang,
-            whitespace_policy=quality_whitespace_policy,
-            rich_meta=rich_meta,
-        )
-        meta = {
-            "depth": depth + 1,
-            "parts": len(parts),
-            "failed_parts": failed_parts,
-        }
-        if failed_parts:
-            log_emit(
-                log_callback,
-                self.rag_engine.config,
-                "ERROR",
-                f"Truncated translation kept {len(succeeded)}/{len(parts)} "
-                f"successful part(s); {failed_parts} part(s) remained truncated",
-                module="translator",
-                func="_translate_truncated_source",
-            )
-        else:
-            log_emit(
-                log_callback,
-                self.rag_engine.config,
-                "INFO",
-                f"Truncation split succeeded: depth={depth + 1} parts={len(parts)}",
-                module="translator",
-                func="_translate_truncated_source",
-            )
-        return combined, issues, meta
-
-    def _translate_chunk_parts(
-            self,
-            chunk: str,
-            *,
-            use_rag: bool,
-            log_callback,
-            max_retries: int,
-            context_hint: Optional[dict],
-            target_lang: str) -> Optional[str]:
-        """Q-02: translate a truncated long-text chunk in halves."""
-        parts = self._split_for_truncation(chunk)
-        if len(parts) < 2:
-            return None
-        results: list[str] = []
-        part_context = self._truncation_part_context(context_hint)
-        for part in parts:
-            try:
-                part_translation = self.translate_text(
-                    part,
-                    use_rag=use_rag,
-                    log_callback=log_callback,
-                    max_retries=max_retries,
-                    return_debug_info=False,
-                    context_hint=part_context,
-                )
-            except Exception as exc:
-                log_emit(
-                    log_callback,
-                    self.rag_engine.config,
-                    "ERROR",
-                    f"Truncated chunk part failed: {exc}",
-                    exc=exc,
-                    module="translator",
-                    func="_translate_chunk_parts",
-                )
-                return None
-            results.append(self._restore_truncation_layout(
-                part, part_translation, target_lang))
-        return "".join(results)
 
     def _collect_reference_terms(self, source_text: str, recalled_terms: dict,
                                  matched_terms: dict, search_debug: list) -> dict:
@@ -2270,24 +1599,13 @@ class Translator:
     def _resolve_shell_whitespace_policy(
             self,
             source_text: str,
-            context_hint: Optional[dict] = None,
-            *,
-            long_text: bool = False) -> str:
-        if long_text:
-            return TextAnalyzer.WHITESPACE_POLICY_STRICT
+            context_hint: Optional[dict] = None) -> str:
         return self._resolve_whitespace_policy(source_text, context_hint=context_hint)
 
     def _resolve_quality_whitespace_policy(
             self,
             source_text: str,
-            context_hint: Optional[dict] = None,
-            *,
-            long_text: bool = False) -> str:
-        # Long-text quality uses RELAXED_ALL so joined chunks ignore whitespace
-        # drift while chunk shells stay STRICT; both go through the same
-        # normalized policy resolver for a unified contract.
-        if long_text:
-            return TextAnalyzer.WHITESPACE_POLICY_RELAXED_ALL
+            context_hint: Optional[dict] = None) -> str:
         return self._resolve_whitespace_policy(source_text, context_hint=context_hint)
 
     def _translation_context_key(
@@ -2295,7 +1613,6 @@ class Translator:
             source_text: str,
             context_hint: Optional[dict] = None,
             *,
-            long_text: bool = False,
             use_rag: bool = True) -> str:
         """Keep cache isolation aligned with worker dedupe and rendered context."""
         parts: list[str] = [f"policy:{self._translation_policy_fingerprint(use_rag)}"]
@@ -2308,17 +1625,8 @@ class Translator:
         shell_policy = self._resolve_shell_whitespace_policy(
             source_text,
             context_hint=context_hint,
-            long_text=long_text,
         )
         parts.append(f"shell:{shell_policy}")
-
-        if long_text:
-            quality_policy = self._resolve_quality_whitespace_policy(
-                source_text,
-                context_hint=context_hint,
-                long_text=True,
-            )
-            parts.append(f"quality:{quality_policy}")
 
         return "|".join(parts)
 
@@ -2345,13 +1653,6 @@ class Translator:
             "style": section_values("general", ("prompt_style", "style_profile")),
             "llm": llm_policy,
             "use_rag": bool(use_rag),
-            # Q-51: chunking/quality/prompt-budget settings change the
-            # produced text and must rotate the cache namespace.
-            "chunking": section_values("general", (
-                "long_text_chunking_enabled",
-                "long_text_chunk_threshold_chars",
-                "long_text_chunk_target_chars",
-            )),
             "quality": {
                 "latin_ratio_threshold": config.get(
                     "rag", "latin_ratio_threshold", 2.0),

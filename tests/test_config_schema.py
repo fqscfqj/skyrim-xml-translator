@@ -47,6 +47,44 @@ class TaskCompletionSoundConfigTests(unittest.TestCase):
             self.assertIn("task_completion_sound_enabled", saved_config["general"])
             self.assertFalse(saved_config["general"]["task_completion_sound_enabled"])
 
+    def test_config_manager_cleans_legacy_long_text_chunking_keys(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            config_path = os.path.join(temp_dir, "config.json")
+            with open(config_path, "w", encoding="utf-8") as handle:
+                json.dump(
+                    {
+                        "general": {
+                            "language": "zh",
+                            "long_text_chunking_enabled": True,
+                            "long_text_chunk_threshold_chars": 4000,
+                            "long_text_chunk_target_chars": 1800,
+                        }
+                    },
+                    handle,
+                )
+
+            with patch("src.config.manager.log_emit"):
+                manager = ConfigManager(config_path)
+            general = manager.config["general"]
+            for key in (
+                "long_text_chunking_enabled",
+                "long_text_chunk_threshold_chars",
+                "long_text_chunk_target_chars",
+            ):
+                self.assertNotIn(key, general)
+                self.assertIsNone(manager.get("general", key))
+                self.assertFalse(hasattr(manager.get_typed().general, key))
+
+            with open(config_path, "r", encoding="utf-8") as handle:
+                saved_config = json.load(handle)
+            for key in (
+                "long_text_chunking_enabled",
+                "long_text_chunk_threshold_chars",
+                "long_text_chunk_target_chars",
+            ):
+                self.assertNotIn(key, saved_config["general"])
+            self.assertEqual("zh", saved_config["general"]["language"])
+
     def test_config_example_includes_task_completion_sound_setting(self):
         repo_root = os.path.dirname(os.path.dirname(__file__))
         config_example_path = os.path.join(repo_root, "config.example.json")
@@ -68,25 +106,24 @@ class TaskCompletionSoundConfigTests(unittest.TestCase):
 
         self.assertEqual("auto", config_example["general"]["style_profile"])
 
-    def test_long_text_chunk_target_default_does_not_exceed_threshold(self):
+    def test_long_text_chunking_keys_are_absent_from_schema_and_example(self):
         config = dataclass_to_dict(AppConfig())
+        self.assertNotIn("long_text_chunking_enabled", config["general"])
+        self.assertNotIn("long_text_chunk_threshold_chars", config["general"])
+        self.assertNotIn("long_text_chunk_target_chars", config["general"])
 
-        self.assertLessEqual(
-            config["general"]["long_text_chunk_target_chars"],
-            config["general"]["long_text_chunk_threshold_chars"],
-        )
-
-    def test_config_example_long_text_chunk_target_does_not_exceed_threshold(self):
         repo_root = os.path.dirname(os.path.dirname(__file__))
         config_example_path = os.path.join(repo_root, "config.example.json")
-
         with open(config_example_path, "r", encoding="utf-8-sig") as handle:
             config_example = json.load(handle)
 
-        self.assertLessEqual(
-            config_example["general"]["long_text_chunk_target_chars"],
-            config_example["general"]["long_text_chunk_threshold_chars"],
-        )
+        for key in (
+            "long_text_chunking_enabled",
+            "long_text_chunk_threshold_chars",
+            "long_text_chunk_target_chars",
+        ):
+            with self.subTest(key=key):
+                self.assertNotIn(key, config_example["general"])
 
     def test_prompt_cache_warmup_is_enabled_by_default_and_in_example(self):
         config = dataclass_to_dict(AppConfig())

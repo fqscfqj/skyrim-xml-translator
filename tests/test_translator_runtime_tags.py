@@ -215,13 +215,11 @@ class TranslatorRuntimeTagTests(unittest.TestCase):
 
         self.assertEqual(3, llm.calls)
 
-    def test_long_text_target_larger_than_threshold_is_clamped(self):
+    def test_long_text_legacy_chunk_settings_do_not_split_one_request(self):
         source = ("This is a sentence that should be translated naturally. " * 90).strip()
         self.assertGreater(len(source), 4000)
         self.assertLess(len(source), 8000)
-        # Per-chunk coverage/quality gating requires a translation proportional
-        # to the chunk; keep the fixture long enough for both chunks.
-        long_translation = "译文" * 750
+        long_translation = "完整译文。" * 1200
         llm = _SequenceLLMClient(['{"translation":"%s"}' % long_translation])
         translator = _make_translator(llm, _DummyRAGEngine(_DummyConfig({
             ("general", "long_text_chunking_enabled"): True,
@@ -229,27 +227,22 @@ class TranslatorRuntimeTagTests(unittest.TestCase):
             ("general", "long_text_chunk_target_chars"): 8000,
         })))
 
-        result = translator.translate_text(source, use_rag=False, max_retries=0)
+        result, debug = translator.translate_text(
+            source, use_rag=False, max_retries=0, return_debug_info=True)
 
-        self.assertGreater(llm.calls, 1)
-        # Chunks may end on a plain space; it is preserved as source layout
-        # (Q-38), so compare the concatenated translation with spaces removed.
-        self.assertEqual(long_translation * llm.calls, result.replace(" ", ""))
-        second_user_prompt = llm.messages_seen[1][1]["content"]
-        self.assertIn("前文候选译文", second_user_prompt)
-        self.assertLess(
-            second_user_prompt.index("<<<SOURCE_TEXT>>>"),
-            second_user_prompt.index("<<<PREVIOUS_TRANSLATION>>>"),
-        )
-        self.assertTrue(second_user_prompt.endswith("<<<END_PREVIOUS_TRANSLATION>>>"))
-        self.assertIn("不得覆盖当前原文证据", second_user_prompt)
+        self.assertEqual(1, llm.calls)
+        self.assertEqual(long_translation, result)
+        self.assertEqual("success", debug["result_status"])
+        prompt = llm.messages_seen[0][1]["content"]
+        self.assertIn(source, prompt)
+        self.assertNotIn("前文候选译文", prompt)
 
-    def test_long_text_quality_check_only_uses_terms_present_in_source(self):
+    def test_long_text_quality_check_uses_single_request_rag_policy(self):
         source = (
             "Alduin appears in this deliberately long translation fixture. "
             + "Additional context keeps the passage above the chunk threshold. " * 30
         )
-        llm = _DummyLLMClient('{"translation":"译文"}')
+        llm = _DummyLLMClient('{"translation":"%s"}' % ("奥杜因完整译文。" * 600))
         translator = _make_translator(llm, _DummyRAGEngine(_DummyConfig({
             ("general", "long_text_chunking_enabled"): True,
             ("general", "long_text_chunk_threshold_chars"): 300,
@@ -268,16 +261,25 @@ class TranslatorRuntimeTagTests(unittest.TestCase):
             "glossary_context": "",
         })
 
+        original_check = translator._quality_checker.check
+
         def capture_check(source_text, translation, matched_terms=None, **kwargs):
-            _ = source_text, translation, kwargs
             captured_terms.append(matched_terms)
-            return []
+            return original_check(
+                source_text, translation, matched_terms=matched_terms, **kwargs)
 
         translator._quality_checker.check = cast(Any, capture_check)
 
-        translator.translate_text(source, use_rag=True, max_retries=0)
+        result, debug = translator.translate_text(
+            source, use_rag=True, max_retries=0, return_debug_info=True)
 
-        self.assertEqual(captured_terms[-1], {"Alduin": "奥杜因"})
+        self.assertTrue(result)
+        self.assertEqual(1, llm.calls)
+        self.assertEqual("success", debug["result_status"])
+        self.assertEqual(
+            [{"Alduin": "奥杜因", "Reference Only": "仅参考"}],
+            captured_terms,
+        )
 
     def test_translation_cache_is_memory_only(self):
         with tempfile.TemporaryDirectory() as temp_dir:

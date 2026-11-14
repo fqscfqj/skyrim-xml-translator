@@ -43,6 +43,21 @@ class ResponseParserTests(unittest.TestCase):
             logs,
         )
 
+    def test_reformat_receives_the_entire_long_translation_candidate(self):
+        candidate = "candidate text " * 600 + "EXACT_FINAL_PARAGRAPH"
+        llm = _FollowupLLMClient('{"translation":"完整译文"}')
+        result = self.parser._try_followup_reformat(candidate, [], llm, None)
+        self.assertEqual("完整译文", result)
+        self.assertIn(candidate, llm.messages[1]["content"])
+        self.assertNotIn("[truncated]", llm.messages[1]["content"])
+
+    def test_oversized_reformat_skips_instead_of_sending_a_partial_candidate(self):
+        llm = _FollowupLLMClient('{"translation":"不应调用"}')
+        candidate = "x" * (self.parser._RELAXED_MAX_INPUT_CHARS + 1)
+        result = self.parser._try_followup_reformat(candidate, [], llm, None)
+        self.assertIsNone(result)
+        self.assertIsNone(llm.messages)
+
     def test_direct_json(self):
         result, logs = self._parse_with_logs('{"translation":"你好"}')
 

@@ -18,6 +18,9 @@ class ConfigManager:
     _DEPRECATED_KEYS: tuple[tuple[str, str], ...] = (
         ("general", "crash_log_file"),
         ("general", "long_text_disable_thinking"),
+        ("general", "long_text_chunking_enabled"),
+        ("general", "long_text_chunk_threshold_chars"),
+        ("general", "long_text_chunk_target_chars"),
         ("rag", "reference_max_tokens"),
         ("rag", "keyword_skip_llm_for_simple_text"),
         ("rag", "keyword_simple_text_max_chars"),

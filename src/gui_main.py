@@ -765,6 +765,7 @@ class Worker(QThread):
                      module='gui_main', func='Worker._save_translation_cache')
 
     def run(self):
+        reported_rows: set[int] = set()
         try:
             total = len(self.items_to_process)
             reset_batch_circuit = getattr(self.translator, "reset_batch_circuit", None)
@@ -825,7 +826,8 @@ class Worker(QThread):
                     def _batch_log_callback(msg):
                         text = str(msg)
                         task_logs.append(text)
-                        if len(task_logs) <= 5:
+                        if (len(task_logs) <= 5 or "Full-entry translation" in text
+                                or "[ERROR]" in text):
                             self.log.emit(text)
 
                     try:
@@ -837,6 +839,10 @@ class Worker(QThread):
                             return_debug_info=True,
                             context_hints=context_hints,
                         )
+                        if len(batch_results) != len(item):
+                            raise ValueError(
+                                f"Batch result count mismatch: expected {len(item)}, "
+                                f"got {len(batch_results)}")
                         results = []
                         for batch_item, batch_result in zip(item, batch_results):
                             row_idx = batch_item[0]
@@ -848,8 +854,9 @@ class Worker(QThread):
                             if isinstance(debug_info, dict):
                                 result_status = str(debug_info.get("result_status", "success") or "success")
                                 result_details = str(debug_info.get("result_details", "") or "")
-                            results.append({
-                                "ok": True,
+                            failed = result_status == MainWindow.ROW_STATUS_FAILED
+                            result = {
+                                "ok": not failed,
                                 "row_idx": row_idx,
                                 "source": source,
                                 "dedupe_key": dedupe_key,
@@ -858,7 +865,12 @@ class Worker(QThread):
                                 "task_logs": task_logs,
                                 "result_status": result_status,
                                 "result_details": result_details,
-                            })
+                            }
+                            if failed:
+                                result["error"] = result_details or str(
+                                    (debug_info or {}).get("error", "Batch item failed")
+                                )
+                            results.append(result)
                         return results
                     except Exception as batch_error:
                         results = []
@@ -897,6 +909,8 @@ class Worker(QThread):
                                     "source": source,
                                     "dedupe_key": dedupe_key,
                                     "error": f"{batch_error}; fallback failed: {e}",
+                                    "partial_translation": str(getattr(e, "partial_translation", "") or ""),
+                                    "debug_info": getattr(e, "debug_info", None),
                                     "task_logs": task_logs,
                                 })
                         return results
@@ -917,7 +931,8 @@ class Worker(QThread):
                     def _task_log_callback(msg):
                         text = str(msg)
                         task_logs.append(text)
-                        if len(task_logs) <= 5:
+                        if (len(task_logs) <= 5 or "Full-entry translation" in text
+                                or "[ERROR]" in text):
                             self.log.emit(text)
 
                     translation, debug_info = self.translator.translate_text(
@@ -949,6 +964,8 @@ class Worker(QThread):
                         "source": source,
                         "dedupe_key": dedupe_key,
                         "error": str(e),
+                        "partial_translation": str(getattr(e, "partial_translation", "") or ""),
+                        "debug_info": getattr(e, "debug_info", None),
                         "task_logs": task_logs,
                     }
 
@@ -1053,6 +1070,7 @@ class Worker(QThread):
                                             result_status,
                                             result_details,
                                         )
+                                        reported_rows.add(target_row)
 
                                     if dedupe_key not in completed_keys:
                                         completed_keys.add(dedupe_key)
@@ -1091,20 +1109,28 @@ class Worker(QThread):
                                     all_rows = source_to_rows.get(dedupe_key, [row_idx])
                                     for target_row in all_rows:
                                         self.row_failed.emit(target_row, str(error))
+                                        reported_rows.add(target_row)
                                     if dedupe_key not in completed_keys:
                                         completed_keys.add(dedupe_key)
                                         completed_rows += len(all_rows)
                                     if safe_source:
-                                        self.rag_debug_ready.emit(safe_source, {
-                                            "original_text": safe_source,
-                                            "flow_logs": list(task_logs),
-                                            "error": str(error),
-                                            "keyword_extraction": {},
-                                            "search_results": [],
-                                            "matched_terms": {},
-                                            "rag_tasks": [],
-                                            "keywords": [],
-                                        })
+                                        failure_debug = result.get("debug_info")
+                                        if not isinstance(failure_debug, dict):
+                                            failure_debug = {
+                                                "original_text": safe_source,
+                                                "keyword_extraction": {},
+                                                "search_results": [],
+                                                "matched_terms": {},
+                                                "rag_tasks": [],
+                                                "keywords": [],
+                                            }
+                                        failure_debug["original_text"] = safe_source
+                                        failure_debug["flow_logs"] = list(task_logs)
+                                        failure_debug["error"] = str(error)
+                                        partial = str(result.get("partial_translation", "") or "")
+                                        if partial:
+                                            failure_debug["partial_translation"] = partial
+                                        self.rag_debug_ready.emit(safe_source, failure_debug)
                             future_processed_count += 1
 
                         # Only update progress when not stopping to avoid inaccurate calculations
@@ -1207,6 +1233,12 @@ class Worker(QThread):
             self.finished.emit()
         except Exception as e:
             log_emit(self.log.emit, self.translator.rag_engine.config, 'ERROR', i18n.t("msg_worker_error").format(error=e), exc=e, module='gui_main', func='Worker.run')
+            if not self.stop_receiving:
+                for item in self.items_to_process:
+                    row_idx = item[0]
+                    if row_idx not in reported_rows:
+                        self.row_failed.emit(row_idx, f"Translation worker failed: {e}")
+                        reported_rows.add(row_idx)
             try:
                 self._save_translation_cache()
                 self.finished.emit()
