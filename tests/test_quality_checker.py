@@ -161,6 +161,24 @@ class QualityCheckerPlaceholderResidueTests(unittest.TestCase):
             issues,
         )
 
+    def test_legacy_font_attributes_do_not_leak_into_latin_ratio_check(self):
+        source = (
+            "<font face'$HandwrittenFont'><font size='40'>"
+            "<p align='center'>Summon Katria"
+        )
+        translation = (
+            "<font face'$HandwrittenFont'><font size='40'>"
+            "<p align='center'>召唤卡特里娅"
+        )
+
+        issues = self.checker.check(source, translation, target_lang="zh")
+
+        self.assertFalse(
+            any(issue.rule_id == "latin_ratio" for issue in issues),
+            issues,
+        )
+        self.assertFalse(self.checker.should_retry(issues), issues)
+
     def test_rejects_unrelated_cjk_output_when_all_glossary_anchors_are_missing(self):
         issues = self.checker.check(
             "Nord mead, Cyrodiilic brandy, I don't care.",
@@ -213,6 +231,69 @@ class QualityCheckerPlaceholderResidueTests(unittest.TestCase):
             issues,
         )
         self.assertFalse(self.checker.should_retry(issues), issues)
+
+    def test_inline_common_action_word_does_not_force_ui_anchor(self):
+        issues = self.checker.check(
+            "Back home, I felt out of place. I didn't have many friends.",
+            "回到家后，我感到格格不入。我没有多少朋友。",
+            matched_terms={"Back": "后退", "help": "帮助"},
+            target_lang="zh",
+        )
+
+        self.assertFalse(
+            any(issue.rule_id == "glossary_anchor_coverage" for issue in issues),
+            issues,
+        )
+        self.assertFalse(self.checker.should_retry(issues), issues)
+
+    def test_standalone_common_action_label_still_requires_anchor(self):
+        issues = self.checker.check(
+            "Back",
+            "返回",
+            matched_terms={"Back": "后退", "friends": "朋友"},
+            target_lang="zh",
+        )
+
+        self.assertTrue(
+            any(issue.rule_id == "glossary_anchor_coverage" for issue in issues),
+            issues,
+        )
+
+    def test_inline_common_action_word_with_dialogue_punctuation_does_not_force_anchor(self):
+        source = "Hello, my love. Back..."
+        translation = "你好，我的爱人。回来……"
+        matched_terms = {"Back...": "后退", "love": "爱"}
+
+        issues = self.checker.check(
+            source,
+            translation,
+            matched_terms=matched_terms,
+            target_lang="zh",
+        )
+
+        self.assertTrue(
+            self.checker._is_ambiguous_inline_glossary_term("Back...", source)
+        )
+        self.assertFalse(
+            any(issue.rule_id == "glossary_anchor_coverage" for issue in issues),
+            issues,
+        )
+
+    def test_standalone_punctuated_common_action_label_still_requires_anchor(self):
+        issues = self.checker.check(
+            "Back...",
+            "回来……",
+            matched_terms={"Back...": "后退", "friends": "朋友"},
+            target_lang="zh",
+        )
+
+        self.assertFalse(
+            self.checker._is_ambiguous_inline_glossary_term("Back...", "Back...")
+        )
+        self.assertTrue(
+            any(issue.rule_id == "glossary_anchor_coverage" for issue in issues),
+            issues,
+        )
 
     def test_cjk_anchor_expansion_does_not_accept_partial_anchor(self):
         issues = self.checker.check(

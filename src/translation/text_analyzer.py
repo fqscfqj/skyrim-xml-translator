@@ -77,6 +77,24 @@ class TextAnalyzer:
         r'^[A-Za-z_:][\w:.-]*\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^<>\s"\']+)'
         r'(?:\s+[A-Za-z_:][\w:.-]*\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^<>\s"\']+))*\s*$'
     )
+    # Some Skyrim strings contain legacy markup attributes without an equals
+    # sign, e.g. ``<font face'$HandwrittenFont'>``.  Keep this fallback
+    # deliberately narrower than a general angle-bracket stripper: only an
+    # attribute name followed by a quoted value is accepted here, and it is
+    # used only for known markup names or when the value carries a placeholder.
+    _LOOSE_XML_ATTR_TOKEN = (
+        r'[A-Za-z_:][\w:.-]*(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^<>\s"\']+)'
+        r'|\s*(?:"[^"]*"|\'[^\']*\'))'
+    )
+    _LOOSE_XML_ATTRS_RE = re.compile(
+        r'^' + _LOOSE_XML_ATTR_TOKEN +
+        r'(?:\s+' + _LOOSE_XML_ATTR_TOKEN + r')*\s*$'
+    )
+    _COMMON_MARKUP_TAG_NAMES = frozenset({
+        "a", "b", "big", "br", "center", "div", "em", "font", "i",
+        "li", "ol", "p", "small", "span", "strong", "sub", "sup",
+        "table", "td", "th", "tr", "u", "ul",
+    })
     _SKYRIM_RUNTIME_ASSIGN_RE = re.compile(r"^[A-Za-z][\w.-]*\s*=\s*[^<>]+$")
     _SKYRIM_RUNTIME_NUMERIC_RE = re.compile(r"^[+-]?\d+(?:\.\d+)?%?$")
     _SKYRIM_RUNTIME_SPECIAL_RE = re.compile(r"^\?$")
@@ -681,7 +699,20 @@ class TextAnalyzer:
         if len(parts) == 1:
             return True
 
-        return bool(self._XML_ATTRS_RE.fullmatch(parts[1]))
+        attributes = parts[1]
+        if self._XML_ATTRS_RE.fullmatch(attributes):
+            return True
+
+        # Do not classify arbitrary prose such as ``<FreeformValdDebt is
+        # completed.>`` as markup.  Legacy game markup is identifiable by its
+        # element name, while custom elements remain safe when they carry a
+        # protected placeholder that clearly belongs to an attribute value.
+        if not self._LOOSE_XML_ATTRS_RE.fullmatch(attributes):
+            return False
+        return (
+            tag_name.casefold() in self._COMMON_MARKUP_TAG_NAMES
+            or self._PLACEHOLDER_TOKEN_RE.search(attributes) is not None
+        )
 
     def _is_skyrim_runtime_token(self, token: str) -> bool:
         if not token or len(token) < 3 or not token.startswith("<") or not token.endswith(">"):

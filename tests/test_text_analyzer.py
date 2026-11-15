@@ -100,6 +100,42 @@ class TextAnalyzerPercentProtectionTests(unittest.TestCase):
             self.non_space_tokens(shell.tokens),
         )
 
+    def test_legacy_markup_attribute_without_equals_is_protected(self):
+        source = (
+            "<font face'$HandwrittenFont'><font size='40'>"
+            "<p align='center'>Summon Katria"
+        )
+
+        shell = self.assert_round_trips(source)
+
+        self.assertEqual(
+            [
+                "<font face'$HandwrittenFont'>",
+                "<font size='40'>",
+                "<p align='center'>",
+            ],
+            self.non_space_tokens(shell.tokens),
+        )
+        self.assertEqual("Summon Katria", self.analyzer.normalize_text(source))
+
+    def test_angle_bracket_prose_is_not_reclassified_as_markup(self):
+        examples = (
+            "< FreeformValdDebt is completed. >",
+            "<a is not markup>",
+            "<font is not markup>",
+            "<i think this is prose>",
+            "<span of text>",
+            "<b bold>",
+            "<font face>",
+        )
+
+        for source in examples:
+            with self.subTest(source=source):
+                self.assertEqual(
+                    source,
+                    self.analyzer.strip_markup_and_placeholders(source),
+                )
+
     def test_runtime_tag_shell_keeps_only_tags_and_cjk_normalizer_removes_manual_spaces(self):
         source = (
             "Tell <Alias.ShortName=Questgiver> what "

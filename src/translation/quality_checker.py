@@ -1100,6 +1100,12 @@ class QualityChecker:
         for term, expected in matched_terms.items():
             if not term or not expected or not self._term_present_in_source(str(term), source_text):
                 continue
+            # A single common UI/action word is often polysemous in prose.  For
+            # example, ``Back home`` means ``回到家`` rather than the UI label
+            # ``后退``.  Such an inline hit is useful prompt context but must not
+            # become a mandatory output anchor; standalone labels remain strict.
+            if self._is_ambiguous_inline_glossary_term(str(term), source_text):
+                continue
             expected_text = self._visible_text(str(expected)).strip()
             if len(self._CJK_CHAR_RE.findall(expected_text)) >= 2:
                 anchors.append(expected_text)
@@ -1214,6 +1220,27 @@ class QualityChecker:
             elif prefix.count(open_ch) > prefix.count(close_ch):
                 return True
         return False
+
+    def _is_ambiguous_inline_glossary_term(self, term: str, source: str) -> bool:
+        """Return whether a common one-word glossary hit is inline prose.
+
+        Common UI/action words such as ``back`` and ``help`` can have a
+        different contextual meaning in dialogue.  A glossary row for the
+        standalone label should remain authoritative, but the same row inside
+        a longer sentence must not force its label translation into the output.
+        """
+        normalized_term = self._visible_text(str(term or "")).strip().casefold()
+        # Glossary keys often preserve dialogue punctuation (``Back...`` or
+        # ``Back!``).  Normalize only trailing sentence punctuation so the
+        # underlying one-word UI/action term can use the same context rule.
+        normalized_term = re.sub(r"[.!?…。！？]+$", "", normalized_term).strip()
+        if not re.fullmatch(r"[a-z][a-z'\-]*", normalized_term):
+            return False
+        if normalized_term not in TextAnalyzer._COMMON_UI_TOKENS:
+            return False
+        source_visible = self._visible_text(str(source or "")).strip().casefold()
+        source_core = re.sub(r"^[^\w]+|[^\w]+$", "", source_visible)
+        return bool(source_core and source_core != normalized_term)
 
     @staticmethod
     def _term_present_in_source(term: str, source: str) -> bool:
