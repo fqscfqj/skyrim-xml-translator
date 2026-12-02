@@ -1,19 +1,17 @@
-import os
 import re
-import shutil
-import tempfile
 from typing import Any, Callable, Optional
 
 from src.logging_helper import emit as log_emit
 from src.config.manager import ConfigManager
 from src.safe_xml import (
+    SaveConflictError,
     StaleNodeError,
     XmlDocumentLayout,
     assert_node_current,
-    build_document_payload,
-    capture_xml_layout,
+    capture_loaded_xml_layout,
     etree,
     parse_xml_file,
+    save_xml_document,
 )
 from src.xml_content import (
     get_node_inner_content,
@@ -113,62 +111,6 @@ def _config_manager():
         return None
 
 
-def _same_path(left: Optional[str], right: Optional[str]) -> bool:
-    if not left or not right:
-        return False
-    try:
-        return os.path.normcase(os.path.abspath(left)) == os.path.normcase(os.path.abspath(right))
-    except Exception:
-        return False
-
-
-def _write_payload_atomic(target: str, payload: bytes) -> bool:
-    # 原子写tmp+fsync+replace；.bak只保留一代且仅在tmp写完后创建
-    directory = os.path.dirname(os.path.abspath(target)) or "."
-    cfg = _config_manager()
-    try:
-        os.makedirs(directory, exist_ok=True)
-    except Exception:
-        pass
-    fd, tmp_path = tempfile.mkstemp(suffix=".tmp", dir=directory)
-    os.close(fd)
-    try:
-        with open(tmp_path, "wb") as f:  # 先完整写tmp，失败不碰目标/.bak
-            f.write(payload)
-            f.flush()
-            try:
-                os.fsync(f.fileno())
-            except Exception:
-                pass
-        backup_path = target + ".bak"
-        created_backup = False
-        if os.path.exists(target) and not os.path.exists(backup_path):  # X-02 不覆盖已有备份
-            try:
-                shutil.copy2(target, backup_path)
-                created_backup = True
-            except Exception as e:
-                log_emit(None, cfg, "WARNING", f"Backup .bak failed: {e}", module="xml_processor", func="save_file")
-        try:
-            os.replace(tmp_path, target)
-        except Exception:
-            if created_backup:  # 保存失败时不留下新备份
-                try:
-                    os.remove(backup_path)
-                except Exception:
-                    pass
-            raise
-        return True
-    except Exception as e:
-        log_emit(None, cfg, 'ERROR', f"Error saving XML: {e}", exc=e, module='xml_processor', func='save_file')
-        return False
-    finally:
-        try:
-            if os.path.exists(tmp_path):
-                os.remove(tmp_path)
-        except Exception:
-            pass
-
-
 class XMLProcessor:
     """Skyrim ``<String><Source/><Dest/></String>`` XML processor.
 
@@ -191,13 +133,22 @@ class XMLProcessor:
         self.layout: Optional[XmlDocumentLayout] = None
         self.original_sha256: str = ""
         self.last_load_error: str = ""
+        self.last_save_error: str = ""
+        self.last_save_conflict = False
         self.last_save_warnings: list[str] = []  # X-01 编码回退等提示，供GUI展示
         self._dirty = False
         self.load_failed = load_failed  # X-10 失败原因回调，可由GUI接线
 
-    def load_file(self, file_path: str, load_failed: Optional[Callable[[str], None]] = None) -> bool:
+    @property
+    def is_dirty(self) -> bool:
+        return self._dirty
+
+    def load_file(
+        self, file_path: str, load_failed: Optional[Callable[[str], None]] = None, *, parsed_tree: Optional[Any] = None
+    ) -> bool:
         """Parse *file_path* and record its byte layout; False on any failure.
 
+        ``parsed_tree`` may reuse the unmodified result of ``parse_xml_file``.
         X-10: the exception text (for example a missing lxml install) is stored
         in ``last_load_error`` and handed to the ``load_failed`` callback so the
         GUI can show the real reason instead of "load_file returned False".
@@ -212,7 +163,8 @@ class XMLProcessor:
         self._dirty = False
         callback = load_failed if load_failed is not None else self.load_failed
         try:
-            tree = parse_xml_file(cleaned)
+            tree = parse_xml_file(cleaned) if parsed_tree is None else parsed_tree
+            layout = capture_loaded_xml_layout(cleaned, tree)
             root = tree.getroot()
         except Exception as e:
             message = str(e).strip() or e.__class__.__name__
@@ -228,9 +180,8 @@ class XMLProcessor:
         self.tree = tree
         self.root = root
         self.file_path = cleaned
-        self.layout = capture_xml_layout(cleaned)  # X-01 记录原始字节特征
-        if self.layout is not None:
-            self.original_sha256 = self.layout.sha256
+        self.layout = layout  # X-01 记录原始字节特征
+        self.original_sha256 = layout.sha256
         return True
 
     def get_strings(self):
@@ -340,55 +291,41 @@ class XMLProcessor:
         """Flag the tree as modified when it was edited outside ``update_dest``."""
         self._dirty = True
 
-    def save_file(self, output_path=None) -> bool:
-        """Save, keeping original bytes unless edited or repairing legacy markup.
-
-        X-01: with no modified ``<Dest>`` the original bytes are kept (same path
-        means no write at all, a save-as copies the bytes). Legacy element
-        destinations paired with escaped source markup are normalized first.
-        Modified documents keep their declaration, BOM, newline style and
-        trailing newline. X-03: a successful save-as switches the write target.
-        """
-        target = str(output_path or self.file_path or "").strip() or None
-        if target is None:
-            return False
-        if self.tree is None:
-            return False
-        source = self.file_path
-        same_target = _same_path(target, source)
-        cfg = _config_manager()
+    def save_file(self, output_path=None, *, force: bool = False) -> bool:
+        """Save with byte fidelity; only ``force`` may overwrite an external edit."""
+        self.last_save_conflict = False
+        self.last_save_error = ""
         self.last_save_warnings = []
-
-        for string_node in _iter_by_localname(self.root, "String"):
-            if normalize_escaped_markup_dest(
-                _find_child(string_node, "Source"), _find_child(string_node, "Dest"), etree
-            ):
-                self._dirty = True
-
-        payload: Optional[bytes] = None
-        if not self._dirty:
-            if same_target:
-                return True  # X-01 无修改：不写盘，原始字节天然一致
-            if source:
-                try:
-                    with open(source, "rb") as f:  # 另存为且无修改：整文件字节复制
-                        payload = f.read()
-                except OSError as e:
-                    log_emit(None, cfg, "DEBUG", f"Byte-copy fallback failed: {e}",
-                             module="xml_processor", func="save_file")
-                    payload = None
-        if payload is None:
-            payload, warnings = build_document_payload(self.tree, self.layout)
-            self.last_save_warnings = list(warnings)
-            for message in warnings:
-                log_emit(None, cfg, "WARNING", message, module="xml_processor", func="save_file")
-
-        if not _write_payload_atomic(target, payload):
+        if self.tree is None or self.layout is None or not self.file_path:
+            self.last_save_error = "没有已加载的 XML 文件可保存。"
             return False
-        self.file_path = target  # X-03 另存为后切换写回目标
+        try:
+            target = str(self.file_path if output_path is None else output_path).strip()
+            if not target:
+                self.last_save_error = "未指定 XML 保存路径。"
+                return False
+            for string_node in _iter_by_localname(self.root, "String"):
+                if normalize_escaped_markup_dest(
+                    _find_child(string_node, "Source"), _find_child(string_node, "Dest"), etree
+                ):
+                    self._dirty = True
+            new_layout, warnings = save_xml_document(
+                target, self.file_path, self.tree, self.layout, dirty=self._dirty, force=force
+            )
+        except SaveConflictError as exc:
+            self.last_save_conflict = True
+            self.last_save_error = str(exc)
+            return False
+        except Exception as exc:
+            self.last_save_error = f"保存 XML 文件失败：{exc}"
+            log_emit(None, _config_manager(), "ERROR", self.last_save_error, exc=exc,
+                     module="xml_processor", func="save_file")
+            return False
+        self.file_path = target
+        self.layout = new_layout
+        self.original_sha256 = new_layout.sha256
         self._dirty = False
-        new_layout = capture_xml_layout(target)  # 后续保存以新文件为基准
-        if new_layout is not None:
-            self.layout = new_layout
-            self.original_sha256 = new_layout.sha256
+        self.last_save_warnings = warnings
+        for message in warnings:
+            log_emit(None, _config_manager(), "WARNING", message, module="xml_processor", func="save_file")
         return True

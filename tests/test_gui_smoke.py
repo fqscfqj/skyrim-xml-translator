@@ -45,8 +45,9 @@ def qt_app():
 
 def test_mainwindow_constants_defined():
     assert MainWindow.SUPPORTED_DROP_SUFFIXES == frozenset({".xml", ".txt"})
-    assert MainWindow.XML_SIZE_WARN_BYTES == 50 * 1024 * 1024
-    assert MainWindow.XML_SIZE_HARD_LIMIT_BYTES == 200 * 1024 * 1024
+    from src.safe_xml import MAX_XML_BYTES
+    assert 0 < MainWindow.XML_SIZE_WARN_BYTES < MAX_XML_BYTES
+    assert MainWindow.XML_SIZE_HARD_LIMIT_BYTES == MAX_XML_BYTES
     assert MainWindow.TRANS_TABLE_PAGE_SIZE == 200
 
 
@@ -133,6 +134,9 @@ class _FakeEvent:
 
     def accept(self):
         self.accepted = True
+
+    def ignore(self):
+        self.accepted = False
 
 
 class _FakeTimer:
@@ -225,6 +229,64 @@ def test_close_event_is_safe_when_no_workers_and_translator_raises():
     event = _FakeEvent()
     MainWindow.closeEvent(window, event)
     assert event.accepted is True
+
+
+def test_cancel_close_with_unsaved_edits_keeps_clients_open(monkeypatch):
+    from PyQt6.QtWidgets import QMessageBox
+
+    events = []
+    window = types.SimpleNamespace(
+        current_processor=types.SimpleNamespace(is_dirty=True),
+        translator=_FakeTranslator(events),
+    )
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.StandardButton.Cancel)
+    event = _FakeEvent()
+    MainWindow.closeEvent(window, event)
+    assert not event.accepted
+    assert events == []
+
+
+def test_unsaved_prompt_requires_successful_save(monkeypatch):
+    from PyQt6.QtWidgets import QMessageBox
+
+    window = types.SimpleNamespace(
+        current_processor=types.SimpleNamespace(is_dirty=True),
+        save_xml_file=lambda: False,
+    )
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.StandardButton.Save)
+    assert MainWindow._confirm_unsaved_changes(window) is False
+    window.save_xml_file = lambda: True
+    assert MainWindow._confirm_unsaved_changes(window) is True
+
+
+def test_translate_all_resumes_and_can_explicitly_retranslate(qt_app):
+    table = QTableWidget(4, 3)
+    for row, dest in enumerate(("", "已翻译", "旧译文", "Source")):
+        table.setItem(row, 1, QTableWidgetItem("Source"))
+        table.setItem(row, 2, QTableWidgetItem(dest))
+    window = types.SimpleNamespace(
+        trans_table=table,
+        row_status_map={1: MainWindow.ROW_STATUS_SUCCESS, 2: MainWindow.ROW_STATUS_FAILED},
+        ROW_STATUS_FAILED=MainWindow.ROW_STATUS_FAILED,
+        ROW_STATUS_SUCCESS=MainWindow.ROW_STATUS_SUCCESS,
+        _build_translation_context=lambda row: {"row": row},
+    )
+    rows = [item[0] for item in MainWindow._collect_translation_items(window)]
+    assert rows == [0, 2, 3]
+    window.trans_overwrite_existing = types.SimpleNamespace(isChecked=lambda: True)
+    rows = [item[0] for item in MainWindow._collect_translation_items(window)]
+    assert rows == [0, 1, 2, 3]
+
+
+def test_selected_cache_clear_does_not_request_global_clear():
+    calls = []
+    window = types.SimpleNamespace(
+        translator=types.SimpleNamespace(clear_translation_cache=lambda **kw: calls.append(kw)),
+        rag_debug_cache=types.SimpleNamespace(invalidate=calls.append, clear=lambda: calls.append("ALL")),
+    )
+    MainWindow._clear_translation_caches(window, {"one"})
+    MainWindow._clear_translation_caches(window, set())
+    assert calls == [{"selected_sources": {"one"}}, "one", {"selected_sources": set()}]
 
 
 def test_start_translation_with_empty_table_defers_until_load():
@@ -817,6 +879,47 @@ def test_rag_visualization_dialog_does_not_block_on_llm(qt_app):
         assert dialog.rag_tree.topLevelItemCount() > 0
     finally:
         dialog.close()
+
+
+def test_xtranslator_record_metadata_and_quotes_guide_style(qt_app):
+    from lxml import etree
+    from src.file_formats import FILE_TYPE_XML
+
+    window = MainWindow.__new__(MainWindow)
+    window.current_file_type = FILE_TYPE_XML
+    dialogue = etree.XML(b"<String><REC>INFO:NAM1</REC><EDID>SomeRecord</EDID><Source>Come here</Source></String>")
+    assert window._get_xtranslator_entry_context(dialogue) == {
+        "file_type": "xml", "record_type": "INFO", "field_type": "NAM1", "edid": "SomeRecord",
+    }
+    assert window._resolve_row_text_kind_and_whitespace_policy("Come here", dialogue)[0] == "dialogue"
+    assert window._resolve_row_text_kind_and_whitespace_policy('"Come here!"', None)[0] == "dialogue"
+    assert window._resolve_row_text_kind_and_whitespace_policy('"Iron Sword"', None)[0] == "generic"
+
+
+def test_load_worker_parses_xml_only_once(qt_app, monkeypatch, tmp_path):
+    import src.gui_main as gui
+    from src.safe_xml import parse_xml_file
+
+    source = tmp_path / "mod.xml"
+    source.write_text("<Root><String><Source>Hello</Source></String></Root>", encoding="utf-8")
+    calls, documents, errors = [], [], []
+
+    def parse_once(path):
+        calls.append(path)
+        return parse_xml_file(path)
+
+    def fail_on_second_parse(_):
+        pytest.fail("Processor reparsed the XML instead of using the worker's tree")
+
+    monkeypatch.setattr(gui, "parse_xml_file", parse_once)
+    monkeypatch.setattr("src.xml_processor.parse_xml_file", fail_on_second_parse)
+    worker = gui.XmlLoadWorker(str(source))
+    worker.load_failed.connect(errors.append)
+    worker.loaded.connect(lambda _kind, _proc, rows: documents.extend(rows))
+    worker.run()
+    assert not errors
+    assert calls == [str(source)]
+    assert [row[2] for row in documents] == ["Hello"]
 
 
 def test_dialogue_context_does_not_invent_previous_source(qt_app):

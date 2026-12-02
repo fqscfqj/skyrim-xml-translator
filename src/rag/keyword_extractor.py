@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+import time
 import unicodedata
 from collections import Counter
 from typing import Any, Optional, Callable, List
@@ -30,7 +31,8 @@ class KeywordExtractor:
     _LOCAL_PROTECTED_RE = re.compile(
         r"<[^>]*>|\{[^{}]*\}|\[[^\]\n]*\]|\b\w*_\w+\b"
     )
-    _KW_CACHE_VERSION = "kw_v20"
+    _KW_CACHE_VERSION = "kw_v21"
+    CACHE_FILENAME = "keywords_v21.json"
     # Result sources that are degraded/failed paths: these must never be cached
     # and may fall back to the deterministic regex extractor (R-36).
     _DEGRADED_RESULT_SOURCES = frozenset({
@@ -108,6 +110,7 @@ class KeywordExtractor:
         self.config = config_manager
         self.glossary_manager = glossary_manager
         self._cache = cache
+        self._last_prompt_check = float("-inf")
 
     # --- Public API ---
 
@@ -121,6 +124,13 @@ class KeywordExtractor:
             if return_debug:
                 return [], debug_info
             return []
+
+        now = time.monotonic()
+        if now - self._last_prompt_check >= 30.0:
+            self._last_prompt_check = now
+            reload_prompts = getattr(self.prompt_manager, "reload_if_changed", None)
+            if callable(reload_prompts):
+                reload_prompts()
 
         # Cache key ignores insignificant whitespace/case so that three
         # whitespace variants of the same line do not pay three LLM calls
@@ -413,10 +423,11 @@ class KeywordExtractor:
         return phrases
 
     def _keyword_cache_fingerprint(self) -> str:
-        prompt_config = self.prompt_manager.get("rag.keywords", "")
-        model_config = {}
+        # Hash the rendered template, including rule order and the built-in fallback.
+        prompt_template = self._get_keyword_prompt_template()
+        model_config = {"dedicated_search": bool(getattr(self.llm_client, "search_llm_client", None))}
         for section in ("llm_search", "llm_search_fallback", "llm"):
-            for key in ("base_url", "model"):
+            for key in ("base_url", "model", "api_mode", "json_response_format_enabled"):
                 try:
                     model_config[f"{section}.{key}"] = self.config.get(section, key, "")
                 except Exception:
@@ -437,13 +448,15 @@ class KeywordExtractor:
             "keyword_task_keep_original",
             "keyword_task_decompose_enabled",
             "keyword_max_queries",
+            "short_term_max_results",
+            "long_term_max_results",
         ):
             try:
                 post_config[key] = self.config.get("rag", key, "")
             except Exception:
                 post_config[key] = ""
         payload = {
-            "prompt": prompt_config,
+            "prompt": prompt_template,
             "model": model_config,
             "glossary": str(glossary_fp or ""),
             "post": post_config,
@@ -701,7 +714,7 @@ class KeywordExtractor:
         return max(0, short_limit) + max(0, long_limit)
 
     def _get_keyword_safety_limit(self) -> int:
-        return self._get_rag_int("keyword_max_queries", 128, min_value=1, max_value=512)
+        return self._get_rag_int("keyword_max_queries", 32, min_value=1, max_value=512)
 
     def _get_rag_bool(self, key: str, default: bool) -> bool:
         try:

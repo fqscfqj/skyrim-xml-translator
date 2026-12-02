@@ -4,6 +4,8 @@ import json
 import os
 import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 from src.rag.glossary_manager import GlossaryManager
 from src.rag.vector_store import VectorStore
@@ -57,13 +59,57 @@ class GlossarySidecarTests(unittest.TestCase):
         # Fingerprint still covers only the dict surface.
         self.assertEqual(reloaded.get_content_fingerprint(), manager.get_content_fingerprint())
 
-    def test_save_creates_timestamped_backup(self):
-        manager, _temp = self.make_manager()
-        manager.add_terms_batch({"A": "甲"})
-        manager.add_terms_batch({"A": "甲", "B": "乙"})
-        backup = manager.last_backup_path()
-        self.assertIsNotNone(backup)
-        self.assertTrue(os.path.exists(backup))
+    def test_repeated_saves_do_not_create_or_prune_backups(self):
+        manager, temp_dir = self.make_manager()
+        root = Path(temp_dir.name)
+        existing = {
+            Path(f"{path}.bak.{i}"): f"historical-{i}".encode("ascii")
+            for path in (manager.glossary_path, manager.sidecar_path)
+            for i in range(6)
+        }
+        for path, old_content in existing.items():
+            path.write_bytes(old_content)
+        manager.add_terms_batch({"Sword": "剑"}, rich_meta={"Sword": {"domain": "lore"}})
+        manager.add_terms_batch({"Sword": "刀"}, rich_meta={"Sword": {"domain": "item"}})
+
+        reloaded = GlossaryManager(manager.glossary_path, _DummyConfig())
+        self.assertEqual(reloaded.glossary, {"Sword": "刀"})
+        self.assertEqual(reloaded.get_rich_meta("Sword")["domain"], "item")
+        self.assertIsNone(manager.last_backup_path())
+        self.assertEqual({p: p.read_bytes() for p in root.glob("*.bak*")}, existing)
+        self.assertFalse(list(root.glob("*.tmp.*")))
+
+    def test_corrupt_glossary_is_quarantined_without_pruning_backups(self):
+        manager, temp_dir = self.make_manager()
+        source = Path(manager.glossary_path)
+        source.write_bytes(b"invalid JSON")
+        existing = {Path(f"{source}.bak.{i}") for i in range(6)}
+        for path in existing:
+            path.write_bytes(b"historical")
+
+        manager.load()
+
+        status = manager.get_corruption_status()
+        self.assertTrue(status["glossary_corrupt"])
+        quarantined = Path(status["glossary"]["quarantined_to"])
+        self.assertIn(".corrupt.", quarantined.name)
+        self.assertEqual(quarantined.read_bytes(), b"invalid JSON")
+        self.assertFalse(source.exists())
+        self.assertEqual(set(Path(temp_dir.name).glob("*.bak*")), existing)
+
+    def test_failed_atomic_save_keeps_existing_file_and_removes_tmp(self):
+        manager, temp_dir = self.make_manager()
+        manager.add_term("Sword", "剑")
+        path = Path(manager.glossary_path)
+        original = path.read_bytes()
+
+        with patch.object(manager, "_replace_with_retry", side_effect=OSError("replace failed")):
+            with self.assertRaisesRegex(OSError, "replace failed"):
+                manager.add_term("Sword", "刀")
+
+        self.assertEqual(manager.glossary, {"Sword": "剑"})
+        self.assertEqual(path.read_bytes(), original)
+        self.assertEqual(list(Path(temp_dir.name).iterdir()), [path])
 
     def test_delete_prunes_sidecar(self):
         manager, _temp = self.make_manager()

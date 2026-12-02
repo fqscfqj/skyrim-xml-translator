@@ -648,10 +648,7 @@ class ResponseParser:
 
     def _try_followup_reformat(self, response: str, messages: list,
                                llm_client, log_callback) -> Optional[str]:
-        """Ask LLM to reformat a non-JSON response into JSON.
-
-        Makes up to 2 attempts if the followup itself fails to produce valid JSON.
-        """
+        """Try one LLM reformat after local structured recovery fails."""
         _ = messages
         if len(response) > self._RELAXED_MAX_INPUT_CHARS:
             log_emit(log_callback, self.config, "WARNING",
@@ -677,62 +674,36 @@ class ResponseParser:
             {"role": "user", "content": str(user_template).replace("{response}", safe_response)},
         ]
 
-        for attempt in range(2):
-            followup_response = None
-            try:
-                followup_response = llm_client.chat_completion(
-                    followup_msg,
-                    log_callback=log_callback,
-                )
-                clean_followup = ResponseParser._strip_code_fences(followup_response)
-                data = json.loads(clean_followup)
-                found, result = self._extract_translation_value(data)
-                if not found:
-                    return None
+        followup_response = None
+        try:
+            followup_response = llm_client.chat_completion(followup_msg, log_callback=log_callback)
+            data = json.loads(self._strip_code_fences(followup_response))
+        except json.JSONDecodeError:
+            log_emit(log_callback, self.config, "WARNING",
+                     f"Followup JSON Parse Error. Response: {str(followup_response)[:120]}",
+                     module="response_parser", func="_try_followup_reformat")
+            return None
+        except Exception:
+            log_emit(log_callback, self.config, "WARNING", "Followup reformat failed",
+                     module="response_parser", func="_try_followup_reformat")
+            return None
 
-                # Safety check for prompt leakage
-                prompt_patterns = [
-                    "reformat", "Respond only", "Output only", "Extract the",
-                    "格式化器", "原任务输入", "模型回复", "只输出合法 JSON",
-                    "{\"translation\"",
-                ]
-                if result and not any(pattern in result for pattern in prompt_patterns):
-                    log_emit(log_callback, self.config, "DEBUG",
-                             f"Recovered via followup reformat (attempt {attempt + 1})",
-                             module="response_parser", func="_try_followup_reformat")
-                    return result
-                if result:
-                    log_emit(log_callback, self.config, "WARNING",
-                             f"Followup response may contain prompt leakage: {result[:100]}...",
-                             module="response_parser", func="_try_followup_reformat")
-                    return None
-            except json.JSONDecodeError:
-                if followup_response:
-                    log_emit(log_callback, self.config, "WARNING",
-                             f"Followup JSON Parse Error (attempt {attempt + 1}). "
-                             f"Response: {followup_response[:120]}",
-                             module="response_parser", func="_try_followup_reformat")
-                if attempt == 0:
-                    # Retry with stronger instruction
-                    followup_msg.append({
-                        "role": "user",
-                        "content": "修正锚点：上一条回复不是合法 JSON。"
-                                   "不要重新定位、翻译或改写候选译文；仅修正封装，"
-                                   "输出一个对象：{\"translation\":\"...\"}"
-                    })
-                    continue
-            except Exception:
-                if attempt == 0:
-                    log_emit(log_callback, self.config, "WARNING",
-                             "Followup reformat failed, retrying once",
-                             module="response_parser", func="_try_followup_reformat")
-                    continue
-                log_emit(log_callback, self.config, "WARNING",
-                         "Followup reformat failed after retry, giving up",
-                         module="response_parser", func="_try_followup_reformat")
-                return None
-
-        return None
+        found, result = self._extract_translation_value(data)
+        if not found or not result:
+            return None
+        prompt_patterns = (
+            "reformat", "Respond only", "Output only", "Extract the",
+            "格式化器", "原任务输入", "模型回复", "只输出合法 JSON",
+            "{\"translation\"",
+        )
+        if any(pattern in result for pattern in prompt_patterns):
+            log_emit(log_callback, self.config, "WARNING",
+                     f"Followup response may contain prompt leakage: {result[:100]}...",
+                     module="response_parser", func="_try_followup_reformat")
+            return None
+        log_emit(log_callback, self.config, "DEBUG", "Recovered via followup reformat",
+                 module="response_parser", func="_try_followup_reformat")
+        return result
 
     def _try_plain_text_fallback(self, response: str, original_text: str,
                                  log_callback: Optional[Callable] = None) -> Optional[str]:

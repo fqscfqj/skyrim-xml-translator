@@ -47,6 +47,20 @@ class TaskCompletionSoundConfigTests(unittest.TestCase):
             self.assertIn("task_completion_sound_enabled", saved_config["general"])
             self.assertFalse(saved_config["general"]["task_completion_sound_enabled"])
 
+    def test_fixed_target_language_migrates_old_settings(self):
+        for target in ("ja", "zh-Hant", None):
+            with self.subTest(target=target), tempfile.TemporaryDirectory() as temp_dir:
+                path = os.path.join(temp_dir, "config.json")
+                with open(path, "w", encoding="utf-8") as handle:
+                    json.dump({"general": {"target_language": target, "source_language": "ja"}}, handle)
+                with patch("src.config.manager.log_emit"):
+                    manager = ConfigManager(path)
+                self.assertEqual(manager.get("general", "target_language"), "zh")
+                self.assertEqual(manager.get("general", "source_language"), "ja")
+                self.assertFalse(manager.validate())
+                with open(path, encoding="utf-8") as handle:
+                    self.assertEqual(json.load(handle)["general"]["target_language"], "zh")
+
     def test_config_manager_cleans_legacy_long_text_chunking_keys(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             config_path = os.path.join(temp_dir, "config.json")

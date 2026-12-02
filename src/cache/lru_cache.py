@@ -17,7 +17,7 @@ import time
 import uuid
 from collections import OrderedDict
 from threading import Lock
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from src.logging_helper import emit as log_emit
 
@@ -46,9 +46,25 @@ def _coerce_ttl(value: Any) -> float:
     return ttl
 
 
+def cache_persist_path(config, filename: str) -> Optional[str]:
+    """Resolve cache paths beside the configuration, not the working directory."""
+    directory = config.get("cache", "cache_persist_dir", "cache") or "cache"
+    resolver = getattr(config, "resolve_path", None)
+    if callable(resolver):
+        return os.path.join(resolver(directory, "cache"), filename)
+    directory = os.path.expandvars(os.path.expanduser(directory))
+    if not os.path.isabs(directory):
+        config_path = getattr(config, "config_path", None)
+        if not config_path:
+            return None  # Config adapters without a location can opt in with an absolute path.
+        directory = os.path.join(os.path.dirname(config_path), directory)
+    return os.path.abspath(os.path.join(directory, filename))
+
+
 class LRUCache:
     def __init__(self, max_size: int = 10000, ttl_seconds: float = 0,
-                 persist_path: Optional[str] = None):
+                 persist_path: Optional[str] = None, *, autosave_every: int = 0,
+                 autosave_interval: float = 0):
         self._cache: OrderedDict[str, tuple[Any, float]] = OrderedDict()
         self._lock = Lock()
         # Serializes concurrent save_to_disk calls so two threads never share a
@@ -67,6 +83,10 @@ class LRUCache:
         else:
             self._persist_path = None
 
+        self._autosave_every = autosave_every
+        self._autosave_interval = autosave_interval
+        self._dirty_writes = 0
+        self._last_save_time = time.monotonic()
         if self._persist_path:
             self._cleanup_tmp_file()
             self.load_from_disk()
@@ -85,6 +105,7 @@ class LRUCache:
 
     def put(self, key: str, value: Any) -> None:
         now = time.time()
+        should_save = False
         with self._lock:
             self._sweep_expired_locked(now)
             if key in self._cache:
@@ -92,6 +113,19 @@ class LRUCache:
             self._cache[key] = (value, now)
             while len(self._cache) > self._max_size:
                 self._cache.popitem(last=False)
+            if self._persist_path and (self._autosave_every or self._autosave_interval):
+                self._dirty_writes += 1
+                clock = time.monotonic()
+                should_save = (
+                    (self._autosave_every > 0 and self._dirty_writes >= self._autosave_every)
+                    or (self._autosave_interval > 0
+                        and clock - self._last_save_time >= self._autosave_interval)
+                )
+                if should_save:
+                    self._dirty_writes = 0
+                    self._last_save_time = clock
+        if should_save:
+            self.save_to_disk()
 
     def _sweep_expired_locked(self, now: float) -> int:
         """Drop expired entries; caller must hold ``_lock``."""
@@ -120,10 +154,14 @@ class LRUCache:
         """Delete keys starting with prefix; return removed count."""
         if not prefix:
             return 0
+        return self.invalidate_where(lambda key: key.startswith(prefix))
+
+    def invalidate_where(self, matches: Callable[[str], bool]) -> int:
+        """Delete matching keys in one locked pass; the predicate must not reenter the cache."""
         with self._lock:
-            victims = [k for k in self._cache if k.startswith(prefix)]
+            victims = [k for k in self._cache if matches(k)]
             for k in victims:
-                self._cache.pop(k, None)
+                del self._cache[k]
             return len(victims)
 
     def clear(self) -> None:

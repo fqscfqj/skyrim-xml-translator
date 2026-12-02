@@ -7,7 +7,7 @@ Design goals (see session plan):
   multi-column rich fields, unknown-column tolerance.
 - Encoding: UTF-8 with BOM preferred (utf-8-sig). GBK/non-UTF8 files raise
   an explicit error with line hints instead of being silently dropped.
-- Limits reuse existing config semantics:
+- Files are capped at 50 MiB before decoding. Row and field limits reuse
   rag.glossary_import_max_rows / rag.glossary_import_max_field_chars.
 - Vectorization still uses only the term surface; rich fields are stored in
   a sidecar file and are read-only for retrieval in v1.
@@ -33,6 +33,7 @@ from typing import Any, Callable, Optional
 # Stored in vector_index.meta.json and translation policy fingerprint.
 IMPORT_FORMAT_VERSION = 1
 IMPORT_FORMAT_VERSION_STR = "glossary_import_v1"
+MAX_GLOSSARY_IMPORT_BYTES = 50 * 1024 * 1024
 
 _SAMPLE_INVALID_KEEP = 5
 
@@ -69,7 +70,7 @@ def _is_low_signal_singleton(term: str, translation: str, rich: dict[str, Any]) 
 
 
 class GlossaryImportError(FileNotFoundError):
-    """Raised when an import file cannot be decoded or parsed."""
+    """Raised when an import file is too large or cannot be read, decoded, or parsed."""
 
 
 @dataclass
@@ -370,14 +371,20 @@ def _read_text_with_encoding(file_path: str) -> tuple[str, str]:
     (GBK/ANSI) still raise an explicit error: silently guessing them produced
     mojibake, so the user is asked to convert instead.
     """
+    limit = MAX_GLOSSARY_IMPORT_BYTES
+    raw = None
     try:
-        with open(file_path, "rb") as handle:
-            raw = handle.read()
+        if os.stat(file_path).st_size <= limit:
+            with open(file_path, "rb") as handle:
+                # Bound the read even if the file grew after stat().
+                raw = handle.read(limit + 1)
     except FileNotFoundError as exc:
         raise GlossaryImportError(f"导入文件不存在 '{file_path}'：{exc}") from exc
     except OSError as exc:
         raise GlossaryImportError(f"无法读取导入文件 '{file_path}'：{exc}") from exc
 
+    if raw is None or len(raw) > limit:
+        raise GlossaryImportError(f"导入文件 '{file_path}' 超过大小上限（{limit:,} 字节）。")
     if not raw:
         return "", "utf-8-sig"
     if raw.startswith(codecs.BOM_UTF8):

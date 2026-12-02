@@ -1,6 +1,5 @@
 import unittest
 import tempfile
-import os
 from typing import Any, cast
 
 from src.llm.client import LLMClient
@@ -281,28 +280,34 @@ class TranslatorRuntimeTagTests(unittest.TestCase):
             captured_terms,
         )
 
-    def test_translation_cache_is_memory_only(self):
+    def test_translation_cache_persists_and_selected_invalidation_survives_restart(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             config = _DummyConfig({
                 ("cache", "cache_persist_dir"): temp_dir,
                 ("cache", "translation_cache_size"): 10,
             })
-            llm = _DummyLLMClient('{"translation":"你好，朋友"}')
+            llm = _SequenceLLMClient([
+                '{"translation":"你好，朋友"}', '{"translation":"明天见"}',
+            ])
             translator = _make_translator(llm, _DummyRAGEngine(config))
-
-            result = translator.translate_text("Hello friend", use_rag=False, max_retries=0)
+            translator.translate_text("Hello friend", use_rag=False, max_retries=0)
+            translator.translate_text("See you tomorrow", use_rag=False, max_retries=0)
             translator.save_translation_cache()
-
-            self.assertEqual("你好，朋友", result)
-            self.assertFalse(os.path.exists(os.path.join(temp_dir, "translations.json")))
 
             reloaded_llm = _DummyLLMClient('{"translation":"再次翻译"}')
             reloaded = _make_translator(reloaded_llm, _DummyRAGEngine(config))
+            reloaded.clear_translation_cache([])
+            self.assertEqual("你好，朋友", reloaded.translate_text(
+                "Hello friend", use_rag=False, max_retries=0))
+            self.assertEqual(0, reloaded_llm.calls)
 
-            self.assertEqual(
-                "再次翻译",
-                reloaded.translate_text("Hello friend", use_rag=False, max_retries=0),
-            )
+            reloaded.clear_translation_cache(["Hello friend", "Unknown source"])
+            restarted = _make_translator(reloaded_llm, _DummyRAGEngine(config))
+            self.assertEqual("明天见", restarted.translate_text(
+                "See you tomorrow", use_rag=False, max_retries=0))
+            self.assertEqual(0, reloaded_llm.calls)
+            self.assertEqual("再次翻译", restarted.translate_text(
+                "Hello friend", use_rag=False, max_retries=0))
             self.assertEqual(1, reloaded_llm.calls)
 
     def test_model_refusal_uses_specialized_retry_then_succeeds(self):

@@ -5,6 +5,7 @@ import hashlib
 import json
 import re
 import time
+from collections.abc import Iterable
 from threading import Lock
 from typing import Optional
 
@@ -18,6 +19,7 @@ from src.translation.response_parser import ModelRefusalError, ResponseParser
 from src.translation.quality_checker import QualityChecker, QualityIssue, QualityIssueType
 from src.xml_content import preserve_outer_markup
 from src.safe_xml import etree
+from src.cache.lru_cache import cache_persist_path
 from src.cache.translation_cache import TranslationCache
 from src.logging_helper import emit as log_emit
 from src.llm.retry import (
@@ -30,7 +32,7 @@ class Translator:
         "b", "i", "u", "em", "strong", "font", "br", "span",
         "sub", "sup", "small", "big", "a",
     })
-    _CACHE_POLICY_VERSION = "translation_policy_v9_full_entry"
+    _CACHE_POLICY_VERSION = "translation_policy_v10_local_first"
     _FORMAT_SHELL_VERSION = "format_shell_v2"
     _QUALITY_RULES_VERSION = "quality_rules_v12"
     _GLOSSARY_IMPORT_FORMAT_VERSION = "glossary_import_v1"
@@ -89,8 +91,6 @@ class Translator:
             latin_ratio_threshold=float(rag_engine.config.get(
                 "rag", "latin_ratio_threshold", 2.0)))
 
-        # Translation cache is intentionally process-local. It is reset when the
-        # application exits; cache_persist_dir is reserved for other caches.
         cache_size = rag_engine.config.get("cache", "translation_cache_size", 50000)
         try:
             cache_ttl_hours = float(rag_engine.config.get("cache", "cache_ttl_hours", 0) or 0)
@@ -100,11 +100,11 @@ class Translator:
             raise ValueError(f"cache_ttl_hours must be >= 0, got {cache_ttl_hours!r}")
         ttl_seconds = cache_ttl_hours * 3600.0 if cache_ttl_hours > 0 else 0.0
         self._translation_cache = TranslationCache(
-            max_size=cache_size, persist_path=None, ttl_seconds=ttl_seconds)
-        try:
-            self._translation_cache.invalidate_version()
-        except Exception:
-            pass
+            max_size=cache_size,
+            persist_path=cache_persist_path(rag_engine.config, TranslationCache.FILENAME),
+            ttl_seconds=ttl_seconds,
+        )
+        self._translation_cache.invalidate_version()
 
         # Best-effort cache for visualization shared across translation threads.
         self._last_rag_debug_info = None
@@ -156,12 +156,21 @@ class Translator:
         with self._last_rag_debug_info_lock:
             return copy.deepcopy(self._last_rag_debug_info)
 
-    def clear_translation_cache(self) -> None:
-        self._translation_cache.invalidate_all()
+    def clear_translation_cache(self, selected_sources: Optional[Iterable[str]] = None) -> None:
+        if selected_sources is None:
+            self._translation_cache.invalidate_all()
+        elif not self._translation_cache.invalidate_by_sources(selected_sources):
+            return
         self._translation_cache.save()
 
     def save_translation_cache(self) -> None:
         self._translation_cache.save()
+        # The GUI can close before the deferred RAG engine ever initializes.
+        get_engine = getattr(self.rag_engine, "get_engine", None)
+        engine = get_engine() if callable(get_engine) else self.rag_engine
+        save_keywords = getattr(engine, "save_keyword_cache", None)
+        if callable(save_keywords):
+            save_keywords()
 
     def _increment_runtime_counter(self, name: str, amount: int = 1) -> None:
         tracker = getattr(self.llm_client, "cost_tracker", None)
@@ -310,9 +319,8 @@ class Translator:
         system_prompt, user_prompt = self._prompt_builder.build(
             text, debug_info.get("matched_terms", {}), prompt_style,
             mcm_ui_mode=mcm_ui_mode, context_hint=resolved_context_hint,
-            rich_meta=self._collect_rich_meta(debug_info.get("matched_terms", {})),
             previous_source=self._resolve_previous_source(None, context_hint),
-            reference_terms=rag_result.get("reference_terms"),
+            prebuilt_glossary_context=rag_result["glossary_context"],
         )
 
         debug_info["system_prompt"] = system_prompt
@@ -321,13 +329,8 @@ class Translator:
         return debug_info
 
     def _run_rag_phase(self, text: str, use_rag: bool = True,
-                       log_callback=None) -> dict:
-        """Run RAG keyword extraction + term search. Shared by translate_text()
-        and get_rag_debug_info() to avoid code duplication.
-
-        Returns a dict with keys: keywords, keyword_debug, matched_terms,
-        search_debug (always a list), glossary_context.
-        """
+                       log_callback=None, *, local_only: bool = False) -> dict:
+        """Prefer glossary evidence; use remote retrieval only on local misses."""
         result = {
             "keywords": [],
             "keyword_debug": {},
@@ -340,10 +343,7 @@ class Translator:
         if not use_rag:
             return result
 
-        threshold = self.rag_engine.config.get("rag", "similarity_threshold", 0.75)
-
-        # R-34: an empty glossary can never match; paying keyword extraction
-        # (and possibly an LLM call) for it is pure waste.
+        # An empty glossary cannot match, even with an LLM or embeddings.
         glossary = getattr(self.rag_engine, "glossary", None)
         if isinstance(glossary, dict) and not glossary:
             log_emit(log_callback, self.rag_engine.config, "DEBUG",
@@ -351,77 +351,53 @@ class Translator:
                      module="translator", func="_run_rag_phase")
             return result
 
+        # The local search ranks deterministic whole-source hits first, with
+        # lexical keywords to retain grounded aliases and reference examples.
+        keywords, keyword_debug = self._local_keywords(
+            text, log_callback=log_callback, return_debug=True)
+        result.update(keywords=keywords, keyword_debug=keyword_debug)
+        self._recall_rag_terms(text, result, keywords, log_callback, local=True)
+
         stripped = str(text or "").strip()
         short_local = (
             self._config_bool("rag", "short_text_local_keywords", True)
-            and 0 < len(stripped) <= 40
-            and len(stripped.split()) <= 3
+            and len(stripped) <= 120 and len(stripped.split()) <= 15
         )
-        index_unavailable = self._vector_index_unavailable()
-
-        if short_local:
-            result["keywords"], result["keyword_debug"] = self._local_keywords(
-                text, log_callback=log_callback, return_debug=True)
-            result["keyword_debug"]["result_source"] = "short_text_local"
-            log_emit(log_callback, self.rag_engine.config, "DEBUG",
-                     f"[RAG] Short-text local keywords: {result['keywords']!r} "
-                     "(keyword LLM skipped)",
-                     module="translator", func="_run_rag_phase")
-        elif index_unavailable:
-            result["keywords"], result["keyword_debug"] = self._local_keywords(
-                text, log_callback=log_callback, return_debug=True)
-            result["keyword_debug"]["result_source"] = "index_unavailable_local"
+        if not keywords and result["matched_terms"]:
+            result["keyword_debug"]["result_source"] = "deterministic_scan"
+        if result["matched_terms"] or result["reference_terms"]:
+            route = "local_match"
+        elif local_only:
+            route = "cache_local_only"
+        elif short_local:
+            route = "short_text_local"
+        elif self._vector_index_unavailable():
+            route = "index_unavailable_local"
             if not self._index_unavailable_logged:
                 self._index_unavailable_logged = True
                 log_emit(log_callback, self.rag_engine.config, "WARNING",
-                         "[RAG] Vector index unavailable; using local keywords "
-                         "and deterministic glossary lookup",
+                         "[RAG] Vector index unavailable; semantic retrieval skipped",
                          module="translator", func="_run_rag_phase")
         else:
-            log_emit(log_callback, self.rag_engine.config, "DEBUG",
-                     f"[RAG] Starting keyword extraction for text (length={len(text)}): "
-                     f"{text[:200]}{'...' if len(text) > 200 else ''}",
-                     module="translator", func="_run_rag_phase")
             result["keywords"], result["keyword_debug"] = (
                 self._extract_keywords_with_circuit(text, log_callback=log_callback))
+            if result["keyword_debug"].get("result_source") in {
+                "keyword_circuit_local", "keyword_failure_local",
+            }:
+                route = result["keyword_debug"]["result_source"]
+            else:
+                route = "semantic_fallback"
+                if result["keywords"]:
+                    self._recall_rag_terms(text, result, result["keywords"], log_callback, local=False)
+        if route in {"short_text_local", "index_unavailable_local"}:
+            result["keyword_debug"]["result_source"] = route
 
-        try:
-            log_emit(log_callback, self.rag_engine.config, "DEBUG",
-                     f"[RAG] Extracted {len(result['keywords'])} keywords: "
-                     f"{result['keywords']}",
-                     module="translator", func="_run_rag_phase",
-                     extra={"keywords": result["keywords"]})
-        except Exception:
-            pass
-
-        search_result = self.rag_engine.search_terms(
-            result["keywords"], threshold=threshold, log_callback=log_callback,
-            source_text=text, return_debug=True)
-
-        if isinstance(search_result, tuple):
-            result["matched_terms"], result["search_debug"] = search_result
-        else:
-            result["matched_terms"] = search_result
-
-        # Ensure search_debug is always a list for consistent API
-        if not isinstance(result["search_debug"], list):
-            result["search_debug"] = []
-
-        direct_match_terms = self._direct_match_terms_from_search_debug(
-            result["search_debug"]
-        )
-        # Q-55: one canonical matched_terms set for prompt, cache and quality.
-        if not isinstance(result["matched_terms"], dict):
-            result["matched_terms"] = {}
-        # R-30: expand variants first so an alias that occurs in the source can
-        # keep its parent entry (the parent spelling itself may not appear).
-        recalled_terms = self._expand_matched_term_aliases(
-            text, result["matched_terms"])
-        result["matched_terms"] = self._filter_matched_terms_present_in_source(
-            text, recalled_terms, direct_terms=direct_match_terms)
-        result["reference_terms"] = self._collect_reference_terms(
-            text, recalled_terms, result["matched_terms"], result["search_debug"],
-        )
+        result["keyword_debug"]["retrieval_route"] = route
+        log_emit(log_callback, self.rag_engine.config, "DEBUG",
+                 f"[RAG] Retrieval route: {route}",
+                 module="translator", func="_run_rag_phase")
+        if local_only:
+            return result
 
         # Best-effort cache for visualization (shared across threads)
         self._set_last_rag_debug_info({
@@ -443,15 +419,28 @@ class Translator:
         except Exception:
             pass
 
-        if result["matched_terms"] or result["reference_terms"]:
-            result["glossary_context"] = self._prompt_builder.build_glossary_context(
-                text,
-                result["matched_terms"],
-                rich_meta=self._collect_rich_meta(result["matched_terms"]),
-                reference_terms=result["reference_terms"],
-            )
-
+        # Render glossary context after applying per-record policy.
         return result
+
+    def _recall_rag_terms(self, text, result, keywords, log_callback, *, local: bool) -> None:
+        search = getattr(self.rag_engine, "search_local_terms" if local else "search_terms", None)
+        if local and not callable(search):
+            # Older facades support a network-free deterministic scan via empty queries.
+            keywords = []
+            search = getattr(self.rag_engine, "search_terms", None)
+        if not callable(search):
+            return
+        found = search(
+            keywords, source_text=text, return_debug=True, log_callback=log_callback,
+            threshold=self.rag_engine.config.get("rag", "similarity_threshold", 0.75),
+        )
+        terms, search_debug = found if isinstance(found, tuple) else (found, [])
+        result["search_debug"] = search_debug if isinstance(search_debug, list) else []
+        recalled = self._expand_matched_term_aliases(text, terms)
+        result["matched_terms"] = self._filter_matched_terms_present_in_source(
+            text, recalled, direct_terms=self._direct_match_terms_from_search_debug(result["search_debug"]))
+        result["reference_terms"] = self._collect_reference_terms(
+            text, recalled, result["matched_terms"], result["search_debug"])
 
     def translate_text(self, text, use_rag=True, log_callback=None,
                        max_retries=2, return_debug_info: bool = False,
@@ -527,13 +516,14 @@ class Translator:
         cached = self._translation_cache.get(
             source_text, prompt_style, target_lang, context_key=runtime_context_key)
         if cached is not None and str(cached).strip():
-            rejected, cached_issues = self._evaluate_cached_translation(
+            rejected, cached_issues = self._evaluate_cached_with_local_rag(
                 source=source_text,
                 translation=str(cached),
                 target_lang=str(target_lang),
                 reference_id=reference_id,
                 whitespace_policy=quality_whitespace_policy,
-                matched_terms=None,
+                context_hint=resolved_context_hint,
+                use_rag=use_rag,
             )
             if rejected:
                 log_emit(log_callback, self.rag_engine.config, "DEBUG",
@@ -577,17 +567,15 @@ class Translator:
         matched_terms = rag_result["matched_terms"]
         search_debug = rag_result["search_debug"]
         glossary_context = rag_result["glossary_context"]
-        rich_meta = self._collect_rich_meta(matched_terms)
+        rich_meta = rag_result["rich_meta"]
 
         # Build prompt
         mcm_ui_mode = bool(self._get_runtime_flag("mcm_ui_mode", False))
         system_prompt, user_content = self._prompt_builder.build(
             llm_text, matched_terms, prompt_style,
             mcm_ui_mode=mcm_ui_mode, context_hint=resolved_context_hint,
-            glossary_source_text=source_text,
             previous_source=effective_previous_source,
-            rich_meta=rich_meta,
-            reference_terms=rag_result.get("reference_terms"),
+            prebuilt_glossary_context=glossary_context,
         )
 
         debug_info = None
@@ -954,13 +942,14 @@ class Translator:
                 source_text, prompt_style, target_lang, context_key=item_context_key)
             rejected, cached_issues = (True, [])
             if cached is not None and str(cached).strip():
-                rejected, cached_issues = self._evaluate_cached_translation(
+                rejected, cached_issues = self._evaluate_cached_with_local_rag(
                     source=source_text,
                     translation=str(cached),
                     target_lang=str(target_lang),
                     reference_id=reference_id,
                     whitespace_policy=quality_whitespace_policy,
-                    matched_terms=None,
+                    context_hint=resolved_context_hint,
+                    use_rag=use_rag,
                 )
             if cached is not None and str(cached).strip() and not rejected:
                 self._increment_runtime_counter("translation_cache_hits")
@@ -1004,7 +993,7 @@ class Translator:
                 "raw_matched_terms": rag_result["raw_matched_terms"],
                 "raw_reference_terms": rag_result["raw_reference_terms"],
                 "reference_terms": rag_result.get("reference_terms", {}),
-                "rich_meta": self._collect_rich_meta(rag_result["matched_terms"]),
+                "rich_meta": rag_result["rich_meta"],
                 "previous_source": (
                     resolved_context_hint.get("previous_source")
                     if isinstance(resolved_context_hint, dict) else None
@@ -1013,10 +1002,22 @@ class Translator:
             })
             rag_results_by_index[idx] = rag_result
 
-        batch_attempted_ids = {int(item["id"]) for item in batch_entries}
-        if batch_entries:
-            system_prompt, user_content = self._prompt_builder.build_batch(
-                batch_entries, prompt_style, mcm_ui_mode=mcm_ui_mode)
+        batch_attempted_ids: set[int] = set()
+        remaining_entries = batch_entries
+        while remaining_entries:
+            system_prompt, user_content, included_ids = self._prompt_builder.build_batch(
+                remaining_entries, prompt_style, mcm_ui_mode=mcm_ui_mode,
+                return_included_ids=True)
+            if not included_ids:
+                fallback_indices.update(int(item["id"]) for item in remaining_entries)
+                break
+            # PromptBuilder sends an ordered prefix. Only those rows were
+            # attempted; the remaining rows get their own batch request.
+            sent_count = len(included_ids)
+            batch_entries = remaining_entries[:sent_count]
+            remaining_entries = remaining_entries[sent_count:]
+            expected = set(included_ids)
+            batch_attempted_ids.update(expected)
             messages = [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_content},
@@ -1028,7 +1029,6 @@ class Translator:
                          f"Batch translate call: items={len(batch_entries)} max_chars={max_chars}",
                          module="translator", func="translate_batch_texts")
                 response = self.llm_client.chat_completion(messages, log_callback=log_callback)
-                expected = {int(item["id"]) for item in batch_entries}
                 parsed = self._response_parser.parse_batch(
                     response, log_callback=log_callback, expected_ids=expected)
             except ResponseTruncatedError as e:
@@ -1216,7 +1216,7 @@ class Translator:
 
     def _apply_glossary_policy_to_rag_result(
             self, source_text: str, rag_result: dict,
-            context_hint: Optional[dict] = None) -> dict:
+            context_hint: Optional[dict] = None, *, build_context: bool = True) -> dict:
         """Resolve prompt/QC evidence together once record context is available.
 
         Retrieval remains context-free. Preserve its original matches for debug
@@ -1239,17 +1239,18 @@ class Translator:
             if not any(self._prompt_builder._term_appears_in_source(token, term)
                        for token in dropped)
         }
+        matched_meta = {term: meta for term, meta in rich_meta.items() if term in matched}
         result.update({
             "raw_matched_terms": recalled,
             "raw_reference_terms": raw_references,
             "matched_terms": matched,
             "reference_terms": references,
-            "rich_meta": {term: meta for term, meta in rich_meta.items() if term in matched},
-            "glossary_context": self._prompt_builder.build_glossary_context(
-                source_text, matched,
-                rich_meta={term: meta for term, meta in rich_meta.items() if term in matched},
-                reference_terms=references, context_hint=context_hint),
+            "rich_meta": matched_meta,
         })
+        if build_context:
+            result["glossary_context"] = self._prompt_builder.build_glossary_context(
+                source_text, matched, rich_meta=matched_meta,
+                reference_terms=references, context_hint=context_hint)
         return result
 
     def _get_rich_meta(self, term: str) -> dict:
@@ -1689,8 +1690,8 @@ class Translator:
             payload["rag"] = section_values("rag", (
                 "similarity_threshold", "short_term_max_results",
                 "long_term_max_results", "short_term_max_chars",
-                "keyword_max_queries",
-                "keyword_task_decompose_enabled",
+                "keyword_max_queries", "deterministic_scan_enabled",
+                "keyword_weight_direct_boost", "keyword_task_decompose_enabled",
                 "keyword_task_keep_original", "min_vector_score",
                 "keyword_weight_enabled", "keyword_weight_candidate_pool_size",
                 "keyword_weight_keep_k", "keyword_weight_min_primary_hits",
@@ -1932,6 +1933,19 @@ class Translator:
                 return False
         return True
 
+    def _evaluate_cached_with_local_rag(
+            self, *, source: str, translation: str, target_lang: str,
+            reference_id: str, whitespace_policy: str, context_hint: dict,
+            use_rag: bool):
+        evidence = self._run_rag_phase(source, use_rag=use_rag, local_only=True)
+        evidence = self._apply_glossary_policy_to_rag_result(
+            source, evidence, context_hint=context_hint, build_context=False)
+        return self._evaluate_cached_translation(
+            source=source, translation=translation, target_lang=target_lang,
+            reference_id=reference_id, whitespace_policy=whitespace_policy,
+            matched_terms=evidence["matched_terms"], rich_meta=evidence["rich_meta"],
+        )
+
     def _evaluate_cached_translation(
             self,
             source: str,
@@ -1942,10 +1956,6 @@ class Translator:
             matched_terms: Optional[dict] = None,
             rich_meta: Optional[dict] = None):
         """Q-54: evaluate a cache hit once and return ``(rejected, issues)``."""
-        lang = (target_lang or "").strip().lower()
-        if lang.startswith("en"):
-            return False, []
-
         if self._is_suspicious_identity_translation(source, translation):
             return True, []
 

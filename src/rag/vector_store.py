@@ -1,11 +1,12 @@
 """Vector index management: load, save, add, delete, similarity search."""
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
 import json
 import os
 import re
 import shutil
+import tempfile
 import threading
 import time
 import uuid
@@ -118,7 +119,6 @@ class VectorStore:
         # Full-rebuild bookkeeping (P0-08).
         self._rebuild_active = False
         self._rebuild_expected_terms = 0
-        self._rebuild_backup: dict[str, str] = {}
 
         self.load()
 
@@ -1010,6 +1010,9 @@ class VectorStore:
                      "Skipping vector index reload while a rebuild is in progress.",
                      module="vector_store", func="load")
             return
+        self._load_index_from_disk()
+
+    def _load_index_from_disk(self) -> None:
         self.terms = []
         self._terms_mismatch = False
         terms_corrupt_detail = ""
@@ -1019,7 +1022,7 @@ class VectorStore:
                 with open(self.terms_path, "r", encoding="utf-8") as f:
                     loaded_terms = json.load(f)
             except Exception as e:
-                # R-28: rebuild writes *.bak; try it before declaring corruption.
+                # R-28: read-only fallback for backups from older releases.
                 backup_path = f"{self.terms_path}.bak"
                 if os.path.exists(backup_path):
                     try:
@@ -1090,7 +1093,7 @@ class VectorStore:
             try:
                 self.vectors = np.load(self.vector_path, mmap_mode="r")
             except Exception as e:
-                # R-28: fall back to the rebuild backup before giving up.
+                # R-28: read-only fallback for backups from older releases.
                 backup_path = f"{self.vector_path}.bak"
                 self.vectors = None
                 if os.path.exists(backup_path):
@@ -1335,52 +1338,103 @@ class VectorStore:
             vector_count=0,
         )
 
-    # --- Full rebuild lifecycle: backup / partial build / restore (P0-08) ---
+    # --- Full rebuild lifecycle: temporary rollback / partial build (P0-08) ---
 
-    def _backup_index_files(self) -> None:
-        """Copy the current index artifacts to ``*.bak`` before a rebuild."""
-        self._rebuild_backup = {}
-        for path in (self.vector_path, self.terms_path, self.meta_path):
-            if not os.path.exists(path):
-                continue
-            backup_path = f"{path}.bak"
-            try:
-                shutil.copy2(path, backup_path)
-                self._rebuild_backup[path] = backup_path
-            except Exception as e:
-                log_emit(None, self.config, "WARNING",
-                         f"Failed to back up index file {path}: {e}",
-                         exc=e, module="vector_store", func="_backup_index_files")
-
-    def _begin_rebuild(self, expected_term_count: int,
-                       embedding_fingerprint: Optional[dict[str, Any]] = None,
-                       glossary_hash: Optional[str] = None) -> None:
-        """Back up the old index and mark the new build incomplete before touching files."""
-        self._backup_index_files()
-        self._rebuild_active = True
-        self._rebuild_expected_terms = max(0, int(expected_term_count))
-        self.clear_index(delete_files=True)
+    @staticmethod
+    def _remove_index_file(path: str) -> None:
         try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass
+
+    def _discard_rebuild_rollback(self, rollback: dict[str, str]) -> None:
+        for temp_path in rollback.values():
+            try:
+                self._remove_index_file(temp_path)
+            except OSError as exc:
+                log_emit(None, self.config, "WARNING",
+                         f"Failed to remove temporary rollback file {temp_path}: {exc}",
+                         exc=exc, module="vector_store", func="_discard_rebuild_rollback")
+
+    def _prepare_rebuild_rollback(self) -> dict[str, str]:
+        """Snapshot all existing artifacts before touching the live index."""
+        rollback: dict[str, str] = {}
+        try:
+            for path in (self.vector_path, self.terms_path, self.meta_path):
+                try:
+                    os.stat(path)
+                except FileNotFoundError:
+                    continue
+                # Keep each snapshot on the same filesystem for atomic restoration.
+                fd, temp_path = tempfile.mkstemp(
+                    prefix=f"{os.path.basename(path)}.rollback.",
+                    dir=os.path.dirname(os.path.abspath(path)),
+                )
+                rollback[path] = temp_path
+                os.close(fd)
+                shutil.copyfile(path, temp_path)
+        except BaseException:
+            self._discard_rebuild_rollback(rollback)
+            raise
+        return rollback
+
+    @contextmanager
+    def _rebuild_transaction(self, expected_term_count: int,
+                             embedding_fingerprint: dict[str, Any],
+                             glossary_hash: Optional[str]) -> Iterator[Callable[[str], None]]:
+        with self._mutation_lock:
+            if self._rebuild_active:
+                raise RuntimeError("A vector index rebuild is already in progress.")
+            # A failed snapshot must not change any live files or in-memory state.
+            rollback = self._prepare_rebuild_rollback()
+            self._rebuild_active = True
+            self._rebuild_expected_terms = expected_term_count
+
+        aborted = False
+
+        def abort(reason: str) -> None:
+            nonlocal aborted
+            aborted = True
+            self._abort_rebuild(rollback, reason)
+
+        try:
+            self.clear_index(delete_files=False)
+            # Unlike a manual clear, failed removal must abort this transaction.
+            for path in (self.vector_path, self.terms_path):
+                self._remove_index_file(path)
+            os.makedirs(os.path.dirname(os.path.abspath(self.meta_path)), exist_ok=True)
             self._save_index_metadata(
                 embedding_fingerprint=embedding_fingerprint,
                 glossary_hash=glossary_hash,
                 complete=False,
-                expected_term_count=self._rebuild_expected_terms,
+                expected_term_count=expected_term_count,
             )
-        except Exception as e:
-            log_emit(None, self.config, "WARNING",
-                     f"Failed to persist partial-build metadata: {e}",
-                     exc=e, module="vector_store", func="_begin_rebuild")
+            yield abort
+        except BaseException as exc:
+            if not aborted:
+                try:
+                    abort(f"failed ({type(exc).__name__})")
+                except Exception as restore_exc:
+                    log_emit(None, self.config, "ERROR",
+                             f"Rebuild rollback failed: {restore_exc}", exc=restore_exc,
+                             module="vector_store", func="_rebuild_transaction")
+            raise
+        else:
+            if not aborted:
+                self._discard_rebuild_rollback(rollback)
+        finally:
+            with self._mutation_lock:
+                self._rebuild_expected_terms = 0
+                self._rebuild_active = False
 
     def _finish_rebuild(self, *, complete: bool, expected_term_count: int,
                         embedding_fingerprint: Optional[dict[str, Any]] = None,
                         glossary_hash: Optional[str] = None) -> None:
-        self._rebuild_active = False
-        self._rebuild_expected_terms = 0
         if self.vectors is None or not self.terms:
             # An intentionally empty glossary produces an empty index: drop the
             # partial-build marker so the status reads "empty", not "partial".
-            self._delete_index_metadata()
+            self._remove_index_file(self.meta_path)
+            self._index_metadata = {}
             self._refresh_index_status()
             return
         self._assert_vector_term_consistency()
@@ -1394,32 +1448,33 @@ class VectorStore:
         )
         self._refresh_index_status()
 
-    def _restore_backup_files(self) -> bool:
-        restored = False
-        for path, backup_path in list(self._rebuild_backup.items()):
+    def _abort_rebuild(self, rollback: dict[str, str], reason: str) -> None:
+        """Restore the pre-rebuild artifacts, or retain a resumable first build."""
+        expected_terms = self._rebuild_expected_terms
+        if rollback:
+            self._close_mmap()
+            restore_error = None
+            for path in (self.vector_path, self.terms_path, self.meta_path):
+                if path == self.meta_path and restore_error is not None:
+                    # Do not publish old metadata for a mixed terms/vector pair.
+                    break
+                temp_path = rollback.get(path)
+                try:
+                    if temp_path is not None:
+                        self._replace_with_retry(temp_path, path)
+                    else:
+                        self._remove_index_file(path)
+                except OSError as exc:
+                    # Do not discard the only remaining copy if restoration fails.
+                    restore_error = exc
+                    log_emit(None, self.config, "ERROR",
+                             f"Failed to restore previous index file {path} (rollback: {temp_path}): {exc}",
+                             exc=exc, module="vector_store", func="_abort_rebuild")
+            if restore_error is not None:
+                self._refresh_index_status()
+                raise RuntimeError("Failed to restore the previous vector index.") from restore_error
             try:
-                if os.path.exists(backup_path):
-                    self._replace_with_retry(backup_path, path)
-                    restored = True
-                elif os.path.exists(path):
-                    # The old index never had this artifact; drop the partial one.
-                    os.remove(path)
-            except Exception as e:
-                log_emit(None, self.config, "ERROR",
-                         f"Failed to restore previous index file {path}: {e}",
-                         exc=e, module="vector_store", func="_restore_backup_files")
-        self._rebuild_backup = {}
-        return restored
-
-    def _abort_rebuild(self, reason: str) -> None:
-        """Roll back an interrupted rebuild, restoring the previous index files."""
-        expected_terms = int(self._rebuild_expected_terms)
-        self._rebuild_active = False
-        self._rebuild_expected_terms = 0
-        restored = self._restore_backup_files()
-        if restored:
-            try:
-                self.load()
+                self._load_index_from_disk()
             except Exception as e:
                 log_emit(None, self.config, "ERROR",
                          f"Failed to reload the previous vector index: {e}",
@@ -1431,7 +1486,7 @@ class VectorStore:
         # No previous index to restore: never leave a half-built index looking ready.
         # Re-read from disk first so the metadata we write matches the files.
         try:
-            self.load()
+            self._load_index_from_disk()
         except Exception as e:
             log_emit(None, self.config, "WARNING",
                      f"Failed to reload partial vector index after abort: {e}",
@@ -1900,9 +1955,9 @@ class VectorStore:
 
         `force_full=True` clears the existing vector index and rebuilds it from the
         current glossary using the current embedding backend/model/dimensions.
-        The previous index is backed up to ``*.bak`` first and restored if the
-        build stops or fails (P0-08); ``should_stop``/``should_pause`` are live
-        callables checked at batch boundaries (the legacy flags are the default).
+        Temporary rollback files protect the previous index if the build stops
+        or fails. A partial success is saved as incomplete. ``should_stop`` and
+        ``should_pause`` are live callables (the legacy flags are the default).
         """
         stop_check = should_stop if callable(should_stop) else (lambda: self.stop_flag)
         pause_check = should_pause if callable(should_pause) else (lambda: self.pause_flag)
@@ -1953,6 +2008,25 @@ class VectorStore:
         # to "repair" by truncating one side (that silently mispairs rows).
         # The only safe repair is a full rebuild from the glossary.
 
+        transaction = (
+            self._rebuild_transaction(expected_term_count, current_fingerprint, glossary_hash)
+            if should_full_rebuild else nullcontext()
+        )
+        with transaction as abort_rebuild:
+            return self._build_index_terms(
+                glossary_keys, embed_fn, num_threads, progress_callback, log_callback,
+                current_fingerprint, glossary_hash, expected_term_count, stale_reason_before,
+                stop_check, pause_check, abort_rebuild,
+            )
+
+    def _build_index_terms(self, glossary_keys: list[str], embed_fn: Callable,
+                           num_threads: int, progress_callback: Optional[Callable[[int], None]],
+                           log_callback: Optional[Callable], current_fingerprint: dict[str, Any],
+                           glossary_hash: Optional[str], expected_term_count: int,
+                           stale_reason_before: str, stop_check: Callable[[], bool],
+                           pause_check: Callable[[], bool],
+                           abort_rebuild: Optional[Callable[[str], None]]) -> VectorIndexBuildResult:
+        should_full_rebuild = abort_rebuild is not None
         if should_full_rebuild:
             if log_callback:
                 rebuild_reason = stale_reason_before or "requested"
@@ -1962,11 +2036,6 @@ class VectorStore:
                              f"with {num_threads} threads (reason: {rebuild_reason})."
                          ),
                          module="vector_store", func="build_index")
-            self._begin_rebuild(
-                expected_term_count=expected_term_count,
-                embedding_fingerprint=current_fingerprint,
-                glossary_hash=glossary_hash,
-            )
             self._vectors_are_normalized = True
             terms_to_process = list(glossary_keys or [])
             mode = "full"
@@ -2001,8 +2070,11 @@ class VectorStore:
 
         total = len(terms_to_process)
         if total == 0:
+            stopped = abort_rebuild is not None and stop_check()
             if log_callback:
-                if should_full_rebuild:
+                if stopped:
+                    msg = "Index building stopped by user."
+                elif should_full_rebuild:
                     msg = "Glossary is empty. Cleared existing vector index."
                 elif not glossary_keys:
                     msg = "Glossary is empty; existing orphan vectors were removed."
@@ -2010,15 +2082,17 @@ class VectorStore:
                     msg = "All terms are already indexed."
                 log_emit(log_callback, self.config, "INFO", msg,
                          module="vector_store", func="build_index")
-            if should_full_rebuild:
-                # A legitimately empty glossary yields an empty index, not a
-                # "partial build" that can never become ready.
-                self._finish_rebuild(
-                    complete=True,
-                    expected_term_count=0,
-                    embedding_fingerprint=current_fingerprint,
-                    glossary_hash=glossary_hash,
-                )
+            if abort_rebuild is not None:
+                if stopped:
+                    abort_rebuild("stopped")
+                else:
+                    # An empty glossary yields an empty index, not a partial build.
+                    self._finish_rebuild(
+                        complete=True,
+                        expected_term_count=0,
+                        embedding_fingerprint=current_fingerprint,
+                        glossary_hash=glossary_hash,
+                    )
             return VectorIndexBuildResult(
                 mode=mode if not should_full_rebuild or glossary_keys else "skipped",
                 reason="no_terms" if not glossary_keys else "already_indexed",
@@ -2029,6 +2103,7 @@ class VectorStore:
                 final_term_count=len(self.terms),
                 stale_reason_before=stale_reason_before,
                 force_full=should_full_rebuild,
+                completed=not stopped,
             )
 
         if not should_full_rebuild and log_callback:
@@ -2126,27 +2201,23 @@ class VectorStore:
                 ):
                     _flush_checkpoint()
 
-            # Final flush: covers the tail rows and keeps the on-disk index in
-            # sync if the build stopped between checkpoints.
+            # Final flush covers the tail rows since the last checkpoint.
             if self.terms and len(self.terms) > last_saved_rows:
                 _flush_checkpoint()
-        except BaseException as exc:
-            if self._rebuild_active:
-                self._abort_rebuild(reason=f"failed ({type(exc).__name__})")
-            else:
-                if self.terms and len(self.terms) > last_saved_rows:
-                    try:
-                        _flush_checkpoint()
-                    except Exception:
-                        pass
+        except BaseException:
+            if abort_rebuild is None and self.terms and len(self.terms) > last_saved_rows:
+                try:
+                    _flush_checkpoint()
+                except Exception:
+                    pass
             raise
 
-
+        # The batch iterator can stop before yielding another batch.
+        stopped = stopped or stop_check()
         completed_ok = (not stopped) and failed_count == 0 and len(self.terms) >= expected_term_count
-        if should_full_rebuild:
+        if abort_rebuild is not None:
             if stopped or success_count == 0:
-                # Cancelled/failed before producing a usable index: keep the old one.
-                self._abort_rebuild(reason="stopped" if stopped else "failed")
+                abort_rebuild("stopped" if stopped else "failed")
             else:
                 self._finish_rebuild(
                     complete=completed_ok,

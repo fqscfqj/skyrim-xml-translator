@@ -14,11 +14,15 @@ class _FollowupLLMClient:
     def __init__(self, response):
         self.response = response
         self.messages = None
+        self.calls = 0
 
     def chat_completion(self, messages, log_callback=None, **kwargs):
         _ = log_callback
+        self.calls += 1
         self.messages = messages
         self.extra_kwargs = kwargs
+        if isinstance(self.response, Exception):
+            raise self.response
         return self.response
 
 
@@ -57,6 +61,13 @@ class ResponseParserTests(unittest.TestCase):
         result = self.parser._try_followup_reformat(candidate, [], llm, None)
         self.assertIsNone(result)
         self.assertIsNone(llm.messages)
+
+    def test_failed_reformat_attempts_once_then_uses_plain_text(self):
+        for response in ("not valid JSON", RuntimeError("offline")):
+            with self.subTest(response=response):
+                llm = _FollowupLLMClient(response)
+                self.assertEqual("你好", self.parser.parse("你好", "Hello", [], llm_client=llm))
+                self.assertEqual(1, llm.calls)
 
     def test_direct_json(self):
         result, logs = self._parse_with_logs('{"translation":"你好"}')

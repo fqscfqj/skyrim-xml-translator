@@ -179,7 +179,7 @@ class QualityCheckerPlaceholderResidueTests(unittest.TestCase):
         )
         self.assertFalse(self.checker.should_retry(issues), issues)
 
-    def test_rejects_unrelated_cjk_output_when_all_glossary_anchors_are_missing(self):
+    def test_warns_when_all_glossary_anchors_are_missing(self):
         issues = self.checker.check(
             "Nord mead, Cyrodiilic brandy, I don't care.",
             "地震炸弹。使用：松开紧握的双手。",
@@ -191,10 +191,43 @@ class QualityCheckerPlaceholderResidueTests(unittest.TestCase):
             target_lang="zh",
         )
 
-        self.assertTrue(
-            any(issue.rule_id == "glossary_anchor_coverage" for issue in issues),
-            issues,
+        self.assertEqual(
+            ["warning"],
+            [issue.severity for issue in issues if issue.rule_id == "glossary_anchor_coverage"],
         )
+        self.assertFalse(self.checker.should_retry(issues), issues)
+
+    def test_glossary_anchor_warning_does_not_reject_a_natural_shortening(self):
+        terms = {"Whiterun": "白漫城", "Hold": "领地"}
+        issues = self.checker.check("Whiterun Hold", "白漫领", matched_terms=terms)
+        self.assertTrue(any(i.rule_id == "glossary_anchor_coverage" for i in issues), issues)
+        self.assertFalse(self.checker.should_retry(issues), issues)
+
+        issues = self.checker.check("Whiterun Hold: %s", "白漫领：", matched_terms=terms)
+        self.assertTrue(any(i.rule_id == "placeholder_sequence" and i.severity == "error"
+                            for i in issues), issues)
+        self.assertTrue(self.checker.should_retry(issues), issues)
+
+    def test_forbidden_latin_variants_require_word_boundaries(self):
+        meta = {"Whiterun": {"forbidden": ["rim", "Old Hold"]}}
+        for translation, expected in (
+            ("Skyrim, RIMmed, rim2 and préRIM are different terms.", []),
+            ("Report to RIM and Old Hold.", ["rim", "Old Hold"]),
+            ("此地称RIM，也称Old Hold。", ["rim", "Old Hold"]),
+        ):
+            with self.subTest(translation=translation):
+                issue = self.checker._check_forbidden_terms(translation, meta)
+                self.assertEqual(expected, issue.fragments if issue else [])
+                if issue:
+                    self.assertEqual("error", issue.severity)
+
+    def test_single_han_variant_requires_separation_but_names_match_inline(self):
+        meta = {"Whiterun": {"forbidden": ["战", "雪漫城"]}}
+        self.assertIsNone(self.checker._check_forbidden_terms("学习战士职业和作战技巧。", meta))
+        issue = self.checker._check_forbidden_terms("他写下‘战’，然后赶往雪漫城的城门。", meta)
+        self.assertIsNotNone(issue)
+        self.assertEqual(["战", "雪漫城"], issue.fragments)
+        self.assertEqual("error", issue.severity)
 
     def test_accepts_natural_output_with_one_grounded_glossary_anchor(self):
         issues = self.checker.check(
@@ -246,7 +279,7 @@ class QualityCheckerPlaceholderResidueTests(unittest.TestCase):
         )
         self.assertFalse(self.checker.should_retry(issues), issues)
 
-    def test_standalone_common_action_label_still_requires_anchor(self):
+    def test_standalone_common_action_label_still_warns_on_missing_anchor(self):
         issues = self.checker.check(
             "Back",
             "返回",

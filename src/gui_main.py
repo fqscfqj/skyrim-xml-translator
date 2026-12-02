@@ -2,7 +2,6 @@ import sys
 import os
 import time
 import threading
-import shutil
 import datetime
 import json
 import re
@@ -66,7 +65,7 @@ from src.llm.reasoning import (
     reasoning_mode_from_parameters,
 )
 from src.rag.engine import RAGEngine
-from src.safe_xml import parse_xml_file
+from src.safe_xml import parse_xml_file, MAX_XML_BYTES
 from src.esp_xml_processor import ESPXMLProcessor
 from src.xml_processor import XMLProcessor
 from src.mcm_processor import MCMProcessor
@@ -617,6 +616,7 @@ class Worker(QThread):
     log = pyqtSignal(str)
     result_ready = pyqtSignal(int, str, str, str) # row_index, translation, status, details
     row_failed = pyqtSignal(int, str) # row_index, error
+    group_result_ready = pyqtSignal(object, str, str, str)  # rows, translation, status, details
     rag_debug_ready = pyqtSignal(str, object) # original_text, debug_info
     finished = pyqtSignal()
 
@@ -625,6 +625,7 @@ class Worker(QThread):
         self.items_to_process = items_to_process # List of (row_index, source_text)
         self.translator = translator
         self.num_threads = num_threads
+        self.group_row_results = False
         self.is_running = True
         self.stop_receiving = False  # Flag to immediately stop receiving data
         # P0-02: snapshot of the document generation this worker translates.
@@ -634,6 +635,17 @@ class Worker(QThread):
         self._stop_event = threading.Event()
         self._status_log_last = 0.0
         self._status_log_pending = 0
+
+    def _emit_row_results(self, rows, text: str, status: str, details: str) -> None:
+        if self.group_row_results and len(rows) > 1:
+            for start in range(0, len(rows), 100):
+                self.group_result_ready.emit(tuple(rows[start:start + 100]), text, status, details)
+        else:
+            for row in rows:
+                if status == "failed":
+                    self.row_failed.emit(row, details)
+                else:
+                    self.result_ready.emit(row, text, status, details)
 
     @staticmethod
     def _normalize_thread_count(value) -> int:
@@ -1063,14 +1075,8 @@ class Worker(QThread):
                                 all_rows = source_to_rows.get(dedupe_key, [row_idx])
 
                                 if not self.stop_receiving:
-                                    for target_row in all_rows:
-                                        self.result_ready.emit(
-                                            target_row,
-                                            safe_translation,
-                                            result_status,
-                                            result_details,
-                                        )
-                                        reported_rows.add(target_row)
+                                    self._emit_row_results(all_rows, safe_translation, result_status, result_details)
+                                    reported_rows.update(all_rows)
 
                                     if dedupe_key not in completed_keys:
                                         completed_keys.add(dedupe_key)
@@ -1107,9 +1113,8 @@ class Worker(QThread):
                                     log_emit(self.log.emit, self.translator.rag_engine.config, 'ERROR', f"Error translating {str(source)[:20]}...: {error}", module='gui_main', func='Worker.run')
                                     safe_source = str(source) if source is not None else ""
                                     all_rows = source_to_rows.get(dedupe_key, [row_idx])
-                                    for target_row in all_rows:
-                                        self.row_failed.emit(target_row, str(error))
-                                        reported_rows.add(target_row)
+                                    self._emit_row_results(all_rows, "", "failed", str(error))
+                                    reported_rows.update(all_rows)
                                     if dedupe_key not in completed_keys:
                                         completed_keys.add(dedupe_key)
                                         completed_rows += len(all_rows)
@@ -1302,6 +1307,7 @@ class XmlLoadWorker(QThread):
             if self._stop_event.is_set():
                 return
             file_type = detect_translation_file_type_from_extension(self.file_path)
+            tree = None
             if file_type == FILE_TYPE_MCM:
                 # M-10: content-aware check.  The GUI used to trust ``.txt``
                 # blindly and feed arbitrary text to MCMProcessor.
@@ -1343,7 +1349,11 @@ class XmlLoadWorker(QThread):
                 proc = ESPXMLProcessor()
             else:
                 proc = XMLProcessor()
-            if not proc.load_file(self.file_path):
+            loaded_ok = (
+                proc.load_file(self.file_path) if tree is None
+                else proc.load_file(self.file_path, parsed_tree=tree)
+            )
+            if not loaded_ok:
                 detail = str(getattr(proc, "last_load_error", "") or "").strip()
                 self.load_failed.emit(
                     i18n.t("msg_load_failed_detail", "Failed to load: {error}").format(
@@ -2804,8 +2814,8 @@ class MainWindow(QMainWindow):
     # P0-01: these are referenced by drag&drop, load_xml_to_table and the
     # paged table fill; keep them here next to the other GUI limits.
     SUPPORTED_DROP_SUFFIXES = frozenset({".xml", ".txt"})
-    XML_SIZE_WARN_BYTES = 50 * 1024 * 1024
-    XML_SIZE_HARD_LIMIT_BYTES = 200 * 1024 * 1024
+    XML_SIZE_WARN_BYTES = 25 * 1024 * 1024
+    XML_SIZE_HARD_LIMIT_BYTES = MAX_XML_BYTES
     TRANS_TABLE_PAGE_SIZE = 200
     # Item role holding the last text committed to the Dest column so a
     # purely stylistic itemChanged (background/tooltip) cannot flip a
@@ -3826,6 +3836,18 @@ class MainWindow(QMainWindow):
         """
 
     def closeEvent(self, a0: Optional[QCloseEvent]) -> None:
+        # Results can still be queued after a worker stops. Require an explicit
+        # stop and wait for its completion signal before prompting to save.
+        if getattr(self, "_translation_task_active", False):
+            if a0 is not None:
+                a0.ignore()
+            QMessageBox.warning(self, i18n.t("title_warning"), i18n.t(
+                "msg_stop_before_close", "请先停止翻译任务，再关闭窗口。"))
+            return
+        if not MainWindow._confirm_unsaved_changes(self):
+            if a0 is not None:
+                a0.ignore()
+            return
         # P0-03: cooperative shutdown. Stop -> wait for threads -> persist the
         # translation cache -> close HTTP clients -> accept. Everything is
         # best-effort so a failing worker/client never blocks or crashes close.
@@ -3888,8 +3910,28 @@ class MainWindow(QMainWindow):
             or getattr(self, "_glossary_task_active", False)
         )
 
+    def _has_unsaved_changes(self) -> bool:
+        processor = getattr(self, "current_processor", None)
+        return bool(getattr(processor, "is_dirty", False))
+
+    def _confirm_unsaved_changes(self) -> bool:
+        """Return False on cancellation or a failed save; never discard implicitly."""
+        if not MainWindow._has_unsaved_changes(self):
+            return True
+        buttons = QMessageBox.StandardButton
+        choice = QMessageBox.question(
+            self, i18n.t("title_warning"),
+            i18n.t("msg_unsaved_changes", "当前文件有未保存的修改。是否先保存？"),
+            buttons.Save | buttons.Discard | buttons.Cancel, buttons.Cancel,
+        )
+        if choice == buttons.Discard:
+            return True
+        if choice == buttons.Save:
+            return bool(self.save_xml_file())
+        return False
+
     def _reject_document_swap(self) -> bool:
-        """P0-02: refuse to swap documents while a worker is still writing rows."""
+        """Refuse active tasks; ask about unsaved edits at the actual load entry."""
         if not self._document_swap_blocked():
             return False
         message = i18n.t(
@@ -4079,8 +4121,10 @@ class MainWindow(QMainWindow):
 
         # Options & Actions
         action_layout = QHBoxLayout()
-        # Overwrite existing translations option removed — always overwrite now
-        
+        self.trans_overwrite_existing = QCheckBox(i18n.t(
+            "label_retranslate_all", "重新翻译已有译文"))
+        action_layout.addWidget(self.trans_overwrite_existing)
+
         self.start_btn = QPushButton(i18n.t("btn_translate_all"))
         self.start_btn.clicked.connect(self.start_translation)
         
@@ -5202,7 +5246,7 @@ class MainWindow(QMainWindow):
         self.rag_keyword_max_queries = NoWheelSpinBox()
         self.rag_keyword_max_queries.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.UpDownArrows)
         self.rag_keyword_max_queries.setRange(1, 512)
-        self.rag_keyword_max_queries.setValue(self.config_manager.get("rag", "keyword_max_queries", 128))
+        self.rag_keyword_max_queries.setValue(self.config_manager.get("rag", "keyword_max_queries", RAGConfig.keyword_max_queries))
         self.rag_keyword_max_queries.setToolTip(i18n.t("tooltip_rag_keyword_max_queries"))
         rag_layout.addRow(i18n.t("label_rag_keyword_max_queries", "Keyword safety limit:"), self.rag_keyword_max_queries)
 
@@ -5434,7 +5478,7 @@ class MainWindow(QMainWindow):
         self.prompt_style_combo.setToolTip(i18n.t("tooltip_prompt_style"))
         system_layout.addRow(i18n.t("label_prompt_style"), self.prompt_style_combo)
 
-        # Translation language selection (prompts are language-agnostic; user chooses here)
+        # Source language selection (target is fixed to Simplified Chinese)
         def add_lang_option(combo: NoWheelComboBox, label_key: str, code: str):
             combo.addItem(i18n.t(label_key), code)
 
@@ -5462,16 +5506,8 @@ class MainWindow(QMainWindow):
         self.source_language_combo.setToolTip(i18n.t("tooltip_source_language"))
         system_layout.addRow(i18n.t("label_source_language"), self.source_language_combo)
 
-        self.target_language_combo = NoWheelComboBox()
-        for k, code in language_items:
-            add_lang_option(self.target_language_combo, k, code)
-        current_target = self.config_manager.get("general", "target_language", "zh") or "zh"
-        idx = self.target_language_combo.findData(current_target)
-        if idx == -1:
-            idx = 0
-        self.target_language_combo.setCurrentIndex(idx)
-        self.target_language_combo.setToolTip(i18n.t("tooltip_target_language"))
-        system_layout.addRow(i18n.t("label_target_language"), self.target_language_combo)
+        # Target language is intentionally fixed to Simplified Chinese: the
+        # system prompts are written for zh-Hans output, so no selector here.
 
         self.mcm_suffix_combo = NoWheelComboBox()
         suffix_options = [
@@ -5738,8 +5774,15 @@ class MainWindow(QMainWindow):
             return False
         return True
 
+    def _translation_table_loading(self) -> bool:
+        return bool(getattr(self, "_xml_load_worker", None) is not None
+                    or getattr(self, "_filling_translation_table", False))
+
     def start_translation(self):
         if not _window_rag_ready(self):
+            return
+        if MainWindow._translation_table_loading(self):
+            self._pending_translate = True
             return
         # Bug #5: Prevent concurrent translation tasks
         if self._translation_task_active:
@@ -5759,6 +5802,10 @@ class MainWindow(QMainWindow):
                 self._pending_translate = False
             return
 
+        items_to_process = self._collect_translation_items()
+        if not items_to_process:
+            self.log(i18n.t("msg_nothing_to_translate"))
+            return
         # Check vector index fingerprint before starting
         if not self._check_index_fingerprint_before_translate():
             return
@@ -5772,27 +5819,6 @@ class MainWindow(QMainWindow):
         self._sync_translation_progress_bar()
         log_emit(self.log, self.config_manager, 'INFO', i18n.t("msg_starting_translation_task"), module='gui_main', func='start_translation')
 
-        # Collect items to translate from table
-        items_to_process = []
-        # Always overwrite translations; the option has been removed in UI
-        
-        for row in range(self.trans_table.rowCount()):
-            source_item = self.trans_table.item(row, 1)
-            
-            if not source_item or not source_item.text():
-                continue
-                
-            source_text = source_item.text()
-            
-            # Always overwrite the Dest column contents, so do not skip items
-            context_hint = self._build_translation_context(row)
-            items_to_process.append((row, source_text, context_hint))
-
-        if not items_to_process:
-            log_emit(self.log, self.config_manager, 'WARNING', i18n.t("msg_nothing_to_translate"), module='gui_main', func='start_translation')
-            self.on_translation_finished()
-            return
-
         num_threads = self.config_manager.get("threads", "translation", 8)
         self.translator.llm_client.reload_config()  # Reinitialize HTTP clients in case they were closed
         self.worker = Worker(items_to_process, self.translator, num_threads)
@@ -5801,12 +5827,33 @@ class MainWindow(QMainWindow):
         self._active_worker_epoch = self.worker.doc_epoch
         self.worker.log.connect(self.log)
         self.worker.progress.connect(self._handle_translation_progress)
+        self.worker.group_row_results = True
+        self.worker.group_result_ready.connect(self.update_table_rows)
         self.worker.result_ready.connect(self.update_table_row)
         self.worker.row_failed.connect(self.update_table_row_failed)
         self.worker.rag_debug_ready.connect(self.cache_rag_debug_info)
         self.worker.finished.connect(self.on_translation_finished)
         self._translation_task_active = True
         self.worker.start()
+
+    def _collect_translation_items(self) -> list:
+        checkbox = getattr(self, "trans_overwrite_existing", None)
+        overwrite = checkbox is not None and checkbox.isChecked()
+        items = []
+        for row in range(self.trans_table.rowCount()):
+            source_item = self.trans_table.item(row, 1)
+            if source_item is None or not source_item.text().strip():
+                continue
+            source_text = source_item.text()
+            dest_item = self.trans_table.item(row, 2)
+            dest_text = dest_item.text().strip() if dest_item is not None else ""
+            status = self.row_status_map.get(row)
+            if (not overwrite and dest_text
+                    and status != self.ROW_STATUS_FAILED
+                    and (status == self.ROW_STATUS_SUCCESS or dest_text != source_text.strip())):
+                continue
+            items.append((row, source_text, self._build_translation_context(row)))
+        return items
 
     def _detect_file_type(self, file_path: str, _tree=None) -> str:
         file_type = detect_translation_file_type_from_extension(file_path)
@@ -5883,7 +5930,9 @@ class MainWindow(QMainWindow):
             self.current_processor = self.xml_processor
             self.translator.set_runtime_flags({"mcm_ui_mode": False})
 
-    def _save_mcm_with_configured_suffix(self) -> str:
+    def _mcm_output_path(self) -> str:
+        if getattr(self, "_mcm_saved_processor", None) is self.mcm_processor:
+            return str(self.mcm_processor.file_path or "")
         suffix_setting = self.config_manager.get(
             "general", "mcm_output_language_suffix", "source")
         output_path = self.mcm_processor.build_output_path(str(suffix_setting))
@@ -5897,52 +5946,23 @@ class MainWindow(QMainWindow):
                 "Invalid MCM output language suffix '{suffix}' in settings; choose a valid language suffix or 'source'.",
             ).format(suffix=str(suffix_setting or "").strip()))
 
-        source_path = self.mcm_processor.file_path or ""
-        same_target = False
-        if source_path:
-            try:
-                same_target = os.path.abspath(output_path) == os.path.abspath(source_path)
-            except Exception:
-                same_target = output_path == source_path
-
-        if same_target and os.path.exists(source_path):
-            # Bug #19: Use write-to-temp-then-replace for atomic save
-            import tempfile
-            tmp_fd, tmp_path = tempfile.mkstemp(
-                suffix=".mcm", dir=os.path.dirname(output_path) or ".")
-            os.close(tmp_fd)
-            try:
-                if not self.mcm_processor.save_file(tmp_path):
-                    raise RuntimeError(i18n.t("msg_failed_save").format(error="save failed"))
-                # Create backup of original before replacing
-                backup_path = self._create_backup_for_overwrite(source_path)
-                self.log(f"Backup created: {backup_path}")
-                os.replace(tmp_path, output_path)
-            except Exception:
-                # Clean up temp file on failure
-                try:
-                    os.remove(tmp_path)
-                except OSError:
-                    pass
-                raise
-        else:
-            if not self.mcm_processor.save_file(output_path):
-                raise RuntimeError(i18n.t("msg_failed_save").format(error="save failed"))
         return output_path
 
-    @staticmethod
-    def _create_backup_for_overwrite(source_path: str) -> str:
-        base_backup = source_path + ".bak"
-        backup_path = base_backup
-        index = 1
-        while os.path.exists(backup_path):
-            backup_path = f"{base_backup}.{index}"
-            index += 1
-        shutil.copy2(source_path, backup_path)
-        return backup_path
+    def _save_mcm_with_configured_suffix(self) -> str:
+        """Auto-export without silently overwriting an untracked target."""
+        output_path = MainWindow._mcm_output_path(self)
+        current = self.mcm_processor.file_path or ""
+        if (os.path.exists(output_path) and
+                os.path.normcase(os.path.realpath(output_path)) !=
+                os.path.normcase(os.path.realpath(current))):
+            raise RuntimeError(i18n.t("msg_mcm_auto_export_target_exists",
+                                      "自动导出的目标已存在，请使用另存为：{path}").format(path=output_path))
+        if not self.mcm_processor.save_file(output_path):
+            raise RuntimeError(self.mcm_processor.last_save_error or "save failed")
+        self._record_saved_path(self.mcm_processor)
+        return output_path
 
     def load_xml_to_table(self):
-        # P0-02: never swap the current document while a task is writing into it.
         if self._reject_document_swap():
             return False
         raw_path = self.file_path_input.text().strip()
@@ -5974,11 +5994,17 @@ class MainWindow(QMainWindow):
             self.log(message)
             QMessageBox.warning(self, i18n.t("title_warning"), message)
             return False
-        if self._xml_load_worker is not None and self._xml_load_worker.isRunning():
+        if self._translation_table_loading():
             self.log(i18n.t("msg_loading_in_progress"))
+            return False
+        if not self._confirm_unsaved_changes():
+            previous_path = getattr(self.current_processor, "file_path", None)
+            if previous_path:
+                self.file_path_input.setText(previous_path)
             return False
         self._remember_last_dir(file_path)
         self.log(i18n.t("msg_loading_file").format(path=file_path))
+        self.trans_table.setEnabled(False)
         self._xml_load_worker = XmlLoadWorker(file_path)
         try:
             self._xml_load_worker.loaded.connect(self._on_xml_load_finished)
@@ -5996,8 +6022,15 @@ class MainWindow(QMainWindow):
             except Exception:
                 pass
             self._xml_load_worker = None
+        if not getattr(self, "_filling_translation_table", False):
+            self.trans_table.setEnabled(True)
+            self._start_pending_translation()
 
     def _on_xml_load_failed(self, error: str):
+        self._pending_translate = False
+        previous_path = getattr(self.current_processor, "file_path", None)
+        if previous_path:
+            self.file_path_input.setText(previous_path)
         detail = str(error or "").strip()
         self.log(i18n.t("msg_failed_load_xml") + f": {detail}")
         message = i18n.t("msg_failed_load_xml")
@@ -6019,6 +6052,7 @@ class MainWindow(QMainWindow):
         self._doc_epoch = getattr(self, "_doc_epoch", 0) + 1
         self._set_active_file_type(file_type)
         # Keep processor produced in background thread.
+        self._mcm_saved_processor = None
         if file_type == FILE_TYPE_MCM:
             self.mcm_processor = proc
         elif file_type == FILE_TYPE_ESP_XML:
@@ -6026,6 +6060,7 @@ class MainWindow(QMainWindow):
         else:
             self.xml_processor = proc
         self.current_processor = proc
+        self.file_path_input.setText(proc.file_path or "")
         display = [it for it in strings
                    if str(it[2] if it[2] is not None else "").strip()]
         self._trans_hidden_blank = len(strings) - len(display)
@@ -6038,6 +6073,7 @@ class MainWindow(QMainWindow):
         # silently instead of continuing with the new rows.
         if start == 0:
             self._fill_token = getattr(self, "_fill_token", 0) + 1
+            self._filling_translation_table = True
         if token is None:
             token = getattr(self, "_fill_token", 0)
         if token != getattr(self, "_fill_token", 0):
@@ -6091,6 +6127,8 @@ class MainWindow(QMainWindow):
                 return
             table.resizeColumnToContents(0)
         except Exception:
+            self._filling_translation_table = False
+            table.setEnabled(True)
             table.blockSignals(False)
             self._set_status_summary_refresh_suspended(False)
             raise
@@ -6098,6 +6136,8 @@ class MainWindow(QMainWindow):
             if callable(end_batch):
                 end_batch()
             table.setUpdatesEnabled(True)
+        self._filling_translation_table = False
+        table.setEnabled(True)
         table.blockSignals(False)
         self._set_status_summary_refresh_suspended(False)
         self._apply_status_filter()
@@ -6114,10 +6154,13 @@ class MainWindow(QMainWindow):
                      module='gui_main', func='load_xml_to_table')
         self.rag_debug_cache.clear()
         self.update_translate_buttons_enabled()
-        # F-07: start the translation the user requested while the table was empty.
-        if getattr(self, "_pending_translate", False):
+        self._start_pending_translation()
+
+    def _start_pending_translation(self):
+        # Start exactly once after both loading and the paged fill finish.
+        if not self._translation_table_loading() and getattr(self, "_pending_translate", False):
             self._pending_translate = False
-            if table.rowCount() > 0:
+            if self.trans_table.rowCount() > 0:
                 QTimer.singleShot(0, self.start_translation)
             else:
                 log_emit(self.log, self.config_manager, 'WARNING',
@@ -6176,24 +6219,68 @@ class MainWindow(QMainWindow):
                 )
             )
 
-    def save_xml_file(self):
-        self.log(i18n.t("msg_saving_file"))
+    def _record_saved_path(self, processor) -> None:
+        path = processor.file_path
+        if path:
+            self.file_path_input.setText(path)
+            self._remember_last_dir(path)
+        if processor is self.mcm_processor:
+            self._mcm_saved_processor = processor
+
+    def _save_current_document(self, output_path=None) -> bool:
+        processor = self.current_processor
         try:
+            target = output_path
+            if target is None and self.current_file_type == FILE_TYPE_MCM:
+                target = self._mcm_output_path()
+                source = self.mcm_processor.file_path or ""
+                if (os.path.exists(target) and
+                        os.path.normcase(os.path.realpath(target)) !=
+                        os.path.normcase(os.path.realpath(source))):
+                    buttons = QMessageBox.StandardButton
+                    choice = QMessageBox.question(
+                        self, i18n.t("title_warning"), i18n.t(
+                            "msg_confirm_overwrite_file", "目标已存在，是否覆盖？\n{path}"
+                        ).format(path=target), buttons.Yes | buttons.Cancel, buttons.Cancel,
+                    )
+                    if choice != buttons.Yes:
+                        return False
+            if not processor.save_file(target):
+                if not getattr(processor, "last_save_conflict", False):
+                    raise RuntimeError(getattr(processor, "last_save_error", "") or "save failed")
+                dialog = QMessageBox(self)
+                dialog.setWindowTitle(i18n.t("title_warning"))
+                dialog.setIcon(QMessageBox.Icon.Warning)
+                dialog.setText(i18n.t("msg_save_conflict", "文件在加载后已被外部修改。请选择另存为、覆盖或取消。"))
+                save_as = dialog.addButton(i18n.t("btn_save_as"), QMessageBox.ButtonRole.ActionRole)
+                overwrite = dialog.addButton(i18n.t("btn_overwrite_file", "覆盖"), QMessageBox.ButtonRole.DestructiveRole)
+                cancel = dialog.addButton(QMessageBox.StandardButton.Cancel)
+                dialog.setDefaultButton(cancel)
+                dialog.exec()
+                clicked = dialog.clickedButton()
+                if clicked is save_as:
+                    return self.save_as_xml_file()
+                if clicked is not overwrite:
+                    return False
+                if not processor.save_file(target, force=True):
+                    raise RuntimeError(getattr(processor, "last_save_error", "") or "save failed")
+            self._record_saved_path(processor)
             if self.current_file_type == FILE_TYPE_MCM:
-                output_path = self._save_mcm_with_configured_suffix()
-                self.log(i18n.t("msg_mcm_saved_path").format(path=output_path))
-                self._log_save_warnings(self.mcm_processor)
-            else:
-                if not self.current_processor.save_file():
-                    raise RuntimeError(i18n.t("msg_failed_save").format(error="save failed"))
-                self._log_save_warnings(self.current_processor)
+                self.log(i18n.t("msg_mcm_saved_path").format(path=processor.file_path))
+            self._log_save_warnings(processor)
             self.log(i18n.t("msg_file_saved"))
             QMessageBox.information(self, i18n.t("title_success"), i18n.t("msg_file_saved_short"))
+            return True
         except Exception as e:
             self.log(i18n.t("msg_error_saving").format(error=e))
             QMessageBox.critical(self, i18n.t("title_error"), i18n.t("msg_failed_save").format(error=e))
+            return False
 
-    def save_as_xml_file(self):
+    def save_xml_file(self) -> bool:
+        self.log(i18n.t("msg_saving_file"))
+        return self._save_current_document()
+
+    def save_as_xml_file(self) -> bool:
         if self.current_file_type == FILE_TYPE_MCM:
             save_filter = i18n.t("filter_mcm_files", "MCM text files (*.txt)")
             title = i18n.t("title_save_mcm", i18n.t("title_save_xml"))
@@ -6205,23 +6292,10 @@ class MainWindow(QMainWindow):
                 self._dialog_dir(),
                 "XML files (xTranslator, ESP-ESM Translator) (*.xml)",
             )
-        if fname:
-            self._remember_last_dir(fname)
-            self.log(i18n.t("msg_saving_as").format(path=fname))
-            try:
-                if self.current_file_type == FILE_TYPE_MCM:
-                    if not self.mcm_processor.save_file(fname):
-                        raise RuntimeError(i18n.t("msg_failed_save").format(error="save failed"))
-                    self._log_save_warnings(self.mcm_processor)
-                else:
-                    if not self.current_processor.save_file(fname):
-                        raise RuntimeError(i18n.t("msg_failed_save").format(error="save failed"))
-                    self._log_save_warnings(self.current_processor)
-                self.log(i18n.t("msg_file_saved"))
-                QMessageBox.information(self, i18n.t("title_success"), i18n.t("msg_file_saved_short"))
-            except Exception as e:
-                self.log(i18n.t("msg_error_saving").format(error=e))
-                QMessageBox.critical(self, i18n.t("title_error"), i18n.t("msg_failed_save").format(error=e))
+        if not fname:
+            return False
+        self.log(i18n.t("msg_saving_as").format(path=fname))
+        return self._save_current_document(fname)
 
     def _is_stale_worker_result(self) -> bool:
         """P0-02: True when the active worker belongs to an older document."""
@@ -6300,6 +6374,20 @@ class MainWindow(QMainWindow):
                 self._set_row_status(row, self.ROW_STATUS_WARNING, str(details or ""))
             else:
                 self._set_row_status(row, self.ROW_STATUS_SUCCESS)
+
+    def update_table_rows(self, rows, translation, status, details):
+        if self._is_stale_worker_result() or self.stop_receiving_results:
+            return
+        table = self.trans_table
+        was_blocked = table.blockSignals(True)
+        updates_enabled = table.updatesEnabled()
+        table.setUpdatesEnabled(False)
+        try:
+            for row in rows:
+                self.update_table_row(row, translation, status, details)
+        finally:
+            table.blockSignals(was_blocked)
+            table.setUpdatesEnabled(updates_enabled)
 
     def update_table_row_failed(self, row, error):
         # P0-02: ignore failures produced for a previously loaded document.
@@ -6384,14 +6472,43 @@ class MainWindow(QMainWindow):
         
         self.visualize_rag_btn.setEnabled(can_visualize)
 
-    def _resolve_row_text_kind_and_whitespace_policy(self, source_text: str, node) -> tuple[str, str]:
+    @classmethod
+    def _get_xtranslator_entry_context(cls, node) -> dict[str, str]:
+        """Use structured REC metadata when present, not substrings in IDs."""
+        context = {"file_type": "xml"}
+        if node is None:
+            return context
+        for child in node:
+            tag = getattr(child, "tag", None)
+            if not isinstance(tag, str):
+                continue
+            name = cls._strip_xml_tag(tag).casefold()
+            if name not in {"edid", "rec"}:
+                continue
+            value = str(child.text or "").strip()
+            if name == "edid" and value:
+                context["edid"] = value
+            elif name == "rec":
+                match = re.fullmatch(r"([A-Z0-9_]{4})(?::([A-Z0-9_]{4}))?", value.upper())
+                if match:
+                    context["record_type"] = match[1]
+                    if match[2]:
+                        context["field_type"] = match[2]
+        return context
+
+    def _resolve_row_text_kind_and_whitespace_policy(self, source_text: str, node,
+                                                    entry_context=None) -> tuple[str, str]:
         if self.current_file_type == FILE_TYPE_MCM:
             return "ui", TextAnalyzer.WHITESPACE_POLICY_STRICT
         if self.current_file_type not in {FILE_TYPE_XML, FILE_TYPE_ESP_XML}:
             return "generic", TextAnalyzer.WHITESPACE_POLICY_STRICT
 
-        if self.current_file_type == FILE_TYPE_ESP_XML and node is not None:
-            entry_context = self.esp_xml_processor.get_entry_context(node)
+        if entry_context is None:
+            if self.current_file_type == FILE_TYPE_ESP_XML and node is not None:
+                entry_context = self.esp_xml_processor.get_entry_context(node)
+            elif self.current_file_type == FILE_TYPE_XML:
+                entry_context = self._get_xtranslator_entry_context(node)
+        if entry_context:
             record_type = str(entry_context.get("record_type", "") or "").strip().upper()
             field_type = str(entry_context.get("field_type", "") or "").strip().upper()
             if field_type == "FULL" and record_type in {
@@ -6429,8 +6546,11 @@ class MainWindow(QMainWindow):
             return "document", TextAnalyzer.WHITESPACE_POLICY_STRICT
         if len(stripped) > 280 or len(stripped.split()) > 40:
             return "document", TextAnalyzer.WHITESPACE_POLICY_STRICT
-        if not stripped:
-            return "generic", TextAnalyzer.WHITESPACE_POLICY_STRICT
+        if self.current_file_type == FILE_TYPE_XML and len(stripped) >= 5:
+            quote_pairs = {'"': '"', "“": "”", "「": "」", "『": "』"}
+            if (quote_pairs.get(stripped[0]) == stripped[-1]
+                    and stripped[1:-1].rstrip().endswith((".", "!", "?", "。", "！", "？"))):
+                return "dialogue", TextAnalyzer.WHITESPACE_POLICY_STRICT
         # A short exported string can be a name, label or description. Its
         # length alone supplies no evidence that somebody spoke it.
         return "generic", TextAnalyzer.WHITESPACE_POLICY_STRICT
@@ -6451,9 +6571,13 @@ class MainWindow(QMainWindow):
         if dest_item is not None:
             node = dest_item.data(Qt.ItemDataRole.UserRole)
 
+        entry_context = {}
+        if self.current_file_type == FILE_TYPE_ESP_XML and node is not None:
+            entry_context = self.esp_xml_processor.get_entry_context(node)
+        elif self.current_file_type == FILE_TYPE_XML:
+            entry_context = self._get_xtranslator_entry_context(node)
         text_kind, whitespace_policy = self._resolve_row_text_kind_and_whitespace_policy(
-            source_text,
-            node,
+            source_text, node, entry_context,
         )
 
         context = {
@@ -6464,10 +6588,7 @@ class MainWindow(QMainWindow):
         # Export order (even inside one record group) does not establish a
         # dialogue sequence. Only an explicitly supplied relationship may
         # provide previous_source; table neighbours are not such evidence.
-        if self.current_file_type == FILE_TYPE_ESP_XML and node is not None:
-            context.update(self.esp_xml_processor.get_entry_context(node))
-        elif self.current_file_type == FILE_TYPE_XML:
-            context["file_type"] = "xml"
+        context.update(entry_context)
         if self.current_file_type == FILE_TYPE_MCM:
             context["domain"] = "mcm_ui"
             context["file_type"] = "mcm"
@@ -7038,9 +7159,6 @@ class MainWindow(QMainWindow):
             self.color_mode_combo.currentData() if hasattr(self, "color_mode_combo") else self.COLOR_MODE_AUTO
         )
         source_lang = self.source_language_combo.currentData() if hasattr(self, "source_language_combo") else "auto"
-        target_lang = self.target_language_combo.currentData() if hasattr(self, "target_language_combo") else "zh"
-        if target_lang == "auto":
-            target_lang = "zh"
         mcm_suffix = self.mcm_suffix_combo.currentData() if hasattr(self, "mcm_suffix_combo") else "source"
         mcm_auto_export = bool(
             self.mcm_auto_export_checkbox.isChecked()
@@ -7110,7 +7228,6 @@ class MainWindow(QMainWindow):
                 "language": selected_language,
                 "color_mode": selected_color_mode,
                 "source_language": source_lang,
-                "target_language": target_lang,
                 "mcm_output_language_suffix": mcm_suffix,
                 "mcm_auto_export": mcm_auto_export,
                 "task_completion_sound_enabled": task_completion_sound_enabled,
@@ -7217,7 +7334,7 @@ class MainWindow(QMainWindow):
                 self.cancel_btn.setEnabled(False)
 
     def translate_selected(self):
-        if not _window_rag_ready(self):
+        if self._translation_table_loading() or not _window_rag_ready(self):
             return
         # Bug #5: Prevent concurrent translation tasks
         if self._translation_task_active:
@@ -7263,6 +7380,8 @@ class MainWindow(QMainWindow):
         self._active_worker_epoch = self.worker.doc_epoch
         self.worker.log.connect(self.log)
         self.worker.progress.connect(self._handle_translation_progress)
+        self.worker.group_row_results = True
+        self.worker.group_result_ready.connect(self.update_table_rows)
         self.worker.result_ready.connect(self.update_table_row)
         self.worker.row_failed.connect(self.update_table_row_failed)
         self.worker.rag_debug_ready.connect(self.cache_rag_debug_info)
@@ -7271,6 +7390,8 @@ class MainWindow(QMainWindow):
         self.worker.start()
 
     def clear_all_translations(self):
+        if self._translation_table_loading():
+            return
         # Bug #18: Prevent clearing while translation is running
         if self._translation_task_active:
             log_emit(self.log, self.config_manager, 'WARNING',
@@ -7314,6 +7435,8 @@ class MainWindow(QMainWindow):
         self.log(i18n.t("msg_cleared_all_translations"))
 
     def clear_selected_translations(self):
+        if self._translation_table_loading():
+            return
         # Bug #18: Prevent clearing while translation is running
         if self._translation_task_active:
             log_emit(self.log, self.config_manager, 'WARNING',
@@ -7352,7 +7475,7 @@ class MainWindow(QMainWindow):
                     self.current_processor.update_dest(node, "", overwrite=True)
         self.trans_table.blockSignals(False)
         self._apply_status_filter()
-        self._clear_translation_caches(selected_source_texts if selected_source_texts else None)
+        self._clear_translation_caches(selected_source_texts)
         log_emit(
             self.log,
             self.config_manager,
@@ -7364,7 +7487,7 @@ class MainWindow(QMainWindow):
 
     def _clear_translation_caches(self, selected_sources: Optional[set[str]] = None) -> None:
         try:
-            self.translator.clear_translation_cache()
+            self.translator.clear_translation_cache(selected_sources=selected_sources)
         except Exception as e:
             self.log(f"Error clearing translation cache: {e}")
 

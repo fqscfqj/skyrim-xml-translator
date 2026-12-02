@@ -52,8 +52,8 @@ _OPENAI_KEY_RE = re.compile(r"\bsk-[A-Za-z0-9][A-Za-z0-9._-]{8,}\b")
 def _redact_sensitive_text(value) -> str:
     text = str(value)
     text = _SENSITIVE_JSON_RE.sub(lambda m: f"{m.group(1)}{m.group(2)}***{m.group(4)}", text)
-    text = _SENSITIVE_ASSIGNMENT_RE.sub(lambda m: f"{m.group(1)}{m.group(2)}***", text)
     text = _BEARER_RE.sub("Bearer ***", text)
+    text = _SENSITIVE_ASSIGNMENT_RE.sub(lambda m: f"{m.group(1)}{m.group(2)}***", text)
     text = _API_KEY_HEADER_RE.sub(lambda m: f"{m.group(1)}{m.group(2)}***", text)
     text = _OPENAI_KEY_RE.sub("sk-***", text)
     return text

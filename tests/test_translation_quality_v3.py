@@ -7,6 +7,10 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
+
+from src.cache.translation_cache import TranslationCache
+from src.config.manager import ConfigManager
 from src.llm.client import ResponseTruncatedError
 from src.prompt.prompt_manager import PromptManager
 from src.rag.engine import RAGEngine
@@ -25,8 +29,9 @@ ROOT = Path(__file__).resolve().parents[1]
 class _FakeConfig:
     def __init__(self, values=None, base_dir=""):
         self._values = dict(values or {})
-        self._base_dir = base_dir
-        self.config_path = str(Path(base_dir or ".") / "config.json")
+        self._temp_dir = tempfile.TemporaryDirectory(prefix="dsh_v3_") if not base_dir else None
+        self._base_dir = base_dir or self._temp_dir.name
+        self.config_path = str(Path(self._base_dir) / "config.json")
 
     def get(self, section, key, default=None):
         return self._values.get((section, key), default)
@@ -58,6 +63,9 @@ class _FakeRAG:
                      source_text="", return_debug=True):
         self.search_calls.append(list(keywords))
         return dict(self.terms), list(self.search_debug)
+
+    def search_local_terms(self, *args, **kwargs):
+        return self.search_terms(*args, **kwargs)
 
     def get_rich_meta(self, term):
         return dict(self.rich_meta.get(term, {}))
@@ -107,9 +115,7 @@ class _ScriptedLLM:
 
 
 def _make_translator(llm, rag=None, config=None):
-    base_dir = tempfile.mkdtemp(prefix="dsh_v3_")
-    cfg = config or _FakeConfig(base_dir=base_dir)
-    return Translator(llm, rag or _FakeRAG(cfg))
+    return Translator(llm, rag or _FakeRAG(config or _FakeConfig()))
 
 
 class GlossaryAnchorRuntimeTests(unittest.TestCase):
@@ -127,19 +133,16 @@ class GlossaryAnchorRuntimeTests(unittest.TestCase):
         self.assertEqual(translation, result)
         self.assertEqual(1, translator.llm_client.calls)
 
-    def test_exhausted_quality_error_includes_rule_and_expected_anchor(self):
+    def test_missing_anchor_warns_without_retrying_or_caching(self):
         translator = self._translator("这是一座非常古老的城堡。")
-        logs = []
-        with self.assertRaises(RuntimeError) as caught:
-            translator.translate_text(
-                "The Alik'r are outside. I cannot sleep.", use_rag=True,
-                max_retries=2, log_callback=logs.append)
-        self.assertIn(": untranslated", str(caught.exception))
-        self.assertIn("glossary_anchor_coverage", str(caught.exception))
-        self.assertIn("阿里克'尔", str(caught.exception))
-        self.assertTrue(any("glossary_anchor_coverage" in line for line in logs), logs)
-        self.assertEqual(3, translator.llm_client.calls)
-        self.assertIn("glossary_anchor_coverage", translator.llm_client.messages_seen[1][-1]["content"])
+        translation, debug = translator.translate_text(
+            "The Alik'r are outside. I cannot sleep.", use_rag=True,
+            max_retries=2, return_debug_info=True)
+        self.assertEqual("这是一座非常古老的城堡。", translation)
+        self.assertEqual("warning", debug["result_status"])
+        self.assertIn("阿里克'尔", debug["result_details"])
+        self.assertEqual(1, translator.llm_client.calls)
+        self.assertEqual(0, translator._translation_cache.size())
 
 
 class FullEntryTranslationTests(unittest.TestCase):
@@ -555,8 +558,9 @@ class RichMetaTests(unittest.TestCase):
         translator = _make_translator(
             _ScriptedLLM(['{"translation":"龙裔归来。"}']), rag=rag)
 
-        result = translator._run_rag_phase(
-            "The Dragon Born returns to Skyrim.", use_rag=True)
+        source = "The Dragon Born returns to Skyrim."
+        result = translator._apply_glossary_policy_to_rag_result(
+            source, translator._run_rag_phase(source))
 
         self.assertEqual({"Dragon Born": "龙裔"}, result["matched_terms"])
         self.assertIn("Dragon Born", result["glossary_context"])
@@ -617,8 +621,9 @@ class RichMetaTests(unittest.TestCase):
             config=config,
         )
 
-        result = translator._run_rag_phase(
-            "At your service, Thane.", use_rag=True)
+        source = "At your service, Thane."
+        result = translator._apply_glossary_policy_to_rag_result(
+            source, translator._run_rag_phase(source))
         self.assertEqual({"Thane": "武卫"}, result["matched_terms"])
         self.assertEqual(
             {
@@ -640,7 +645,7 @@ class RichMetaTests(unittest.TestCase):
         prompt_sent = translator.llm_client.messages_seen[-1][-1]["content"]
         self.assertIn("部分匹配参考", prompt_sent)
         self.assertIn("苍原武卫", prompt_sent)
-        self.assertIn("共同译词线索：武卫", prompt_sent)
+        self.assertNotIn("共同译词线索：武卫", prompt_sent)
         self.assertEqual({"Thane": "武卫"}, debug["matched_terms"])
         self.assertIn("Thane of the Pale", debug["reference_terms"])
 
@@ -679,7 +684,7 @@ class RichMetaTests(unittest.TestCase):
         self.assertIn("部分匹配参考", prompt_sent)
         self.assertIn("原文片段：Thane", prompt_sent)
         self.assertIn("苍原武卫", prompt_sent)
-        self.assertIn("共同译词线索：武卫", prompt_sent)
+        self.assertNotIn("共同译词线索：武卫", prompt_sent)
         self.assertIn("不得套用整条译名", prompt_sent)
         self.assertNotIn("苍原武卫", debug["matched_terms"].values())
 
@@ -809,12 +814,12 @@ class LocalKeywordPathTests(unittest.TestCase):
         self.assertEqual([source], rag.local_calls)
         self.assertEqual([["Thane"]], rag.search_calls)
         self.assertEqual(["Thane"], debug["keywords"])
-        self.assertEqual("short_text_local", debug["keyword_extraction"]["result_source"])
+        self.assertEqual("local_match", debug["keyword_extraction"]["retrieval_route"])
         self.assertTrue(debug["keyword_extraction"]["finalization_steps"])
         self.assertEqual(entries, debug["reference_terms"])
         self.assertEqual({}, debug["matched_terms"])
         self.assertIn("原文片段：Thane", llm.messages_seen[0][-1]["content"])
-        self.assertIn("共同译词线索：武卫", llm.messages_seen[0][-1]["content"])
+        self.assertNotIn("共同译词线索：武卫", llm.messages_seen[0][-1]["content"])
         self.assertEqual(1, llm.calls)
 
     def test_all_local_fallback_routes_share_keyword_extractor(self):
@@ -826,6 +831,7 @@ class LocalKeywordPathTests(unittest.TestCase):
                 source = "As your Housecarl, I obey. But let us be discreet."
                 if route == "index":
                     rag.get_vector_index_status = lambda: SimpleNamespace(is_ready=False)
+                    source = "There is no exact entry for this sentence. " * 4
                     result = translator._run_rag_phase(source)
                     keywords, debug = result["keywords"], result["keyword_debug"]
                     self.assertEqual("index_unavailable_local", debug["result_source"])
@@ -840,24 +846,23 @@ class LocalKeywordPathTests(unittest.TestCase):
                     keywords, debug = translator._extract_keywords_with_circuit(source)
                     expected = "keyword_circuit_local" if route == "circuit" else "keyword_failure_local"
                     self.assertEqual(expected, debug["result_source"])
-                self.assertEqual(["Housecarl"], keywords)
+                self.assertEqual([] if route == "index" else ["Housecarl"], keywords)
                 self.assertEqual([source], rag.local_calls)
                 self.assertEqual(1 if route == "failure" else 0, rag.extract_calls)
                 self.assertTrue(debug["finalization_steps"])
 
-    def test_short_text_local_path_can_be_disabled(self):
+    def test_short_text_switch_allows_semantic_fallback_only_on_local_miss(self):
         config = _FakeConfig({("rag", "short_text_local_keywords"): False})
-        rag = _FakeRAG(
-            config,
-            glossary={"Health": "生命值"},
-            keywords=["Health"],
-            terms={"Health": "生命值"},
-        )
-        llm = _ScriptedLLM(['{"translation":"生命值"}'])
-        translator = _make_translator(llm, rag=rag, config=config)
+        rag = _LocalExtractionRAG(config, {"Health": "生命值"})
+        rag.keywords = ["Unknown"]
+        translator = _make_translator(_ScriptedLLM(['{"translation":"生命值"}']), rag=rag)
 
-        translator.translate_text("Health", use_rag=True, max_retries=0)
+        direct = translator._run_rag_phase("Health")
+        self.assertEqual("local_match", direct["keyword_debug"]["retrieval_route"])
+        self.assertEqual(0, rag.extract_calls)
 
+        missed = translator._run_rag_phase("Unknown Label")
+        self.assertEqual("semantic_fallback", missed["keyword_debug"]["retrieval_route"])
         self.assertEqual(1, rag.extract_calls)
 
     def test_empty_glossary_skips_rag_entirely(self):
@@ -935,7 +940,7 @@ class CachePolicyTests(unittest.TestCase):
             "Health potion", context_hint={**base, "entry_id": "A"}, use_rag=False)
         longer_b = translator._translation_context_key(
             "Health potion", context_hint={**base, "entry_id": "B"}, use_rag=False)
-        self.assertNotEqual(longer_a, longer_b)
+        self.assertEqual(longer_a, longer_b)
 
     def test_cache_hit_runs_quality_check_once_with_debug_info(self):
         llm = _ScriptedLLM(['{"translation":"你好，朋友。"}'])
@@ -980,6 +985,150 @@ class CachePolicyTests(unittest.TestCase):
         translator._maybe_save_translation_cache()
 
         self.assertEqual(1, len(saves))
+
+
+class PersistentCacheAndLocalRAGTests(unittest.TestCase):
+    class Client(_ScriptedLLM):
+        def __init__(self, translations=('{"translation":"龙裔归来了。"}',), keyword="Dragonborn"):
+            super().__init__(translations)
+            self.keyword = keyword
+            self.keyword_calls = 0
+            self.embedding_calls = 0
+
+        def chat_completion_search(self, *args, **kwargs):
+            self.keyword_calls += 1
+            return json.dumps([self.keyword])
+
+        def get_embedding(self, texts, **kwargs):
+            self.embedding_calls += 1
+            return [[1.0, 0.0] for _ in texts] if isinstance(texts, list) else [1.0, 0.0]
+
+    def _config(self, root):
+        path = Path(root) / "config.json"
+        config = ConfigManager(str(path))
+        config.config["cache"]["cache_persist_dir"] = "local-cache"
+        config.config["paths"]["glossary_file"] = "terms.json"
+        config.config["embedding"]["dimensions"] = 2
+        Path(root, "terms.json").write_text(
+            json.dumps({"Dragonborn": "龙裔", "Health": "生命值"}), encoding="utf-8")
+        return config
+
+    def _engine_with_ready_vector_index(self, config, llm):
+        engine = RAGEngine(config, llm)
+        engine.terms = sorted(engine.glossary)
+        engine.vectors = np.ones((len(engine.terms), 2), dtype=np.float32)
+        engine._vector_store.get_index_status = lambda: SimpleNamespace(is_ready=True, is_stale=False)
+        return engine
+
+    @staticmethod
+    def _seed_cache(translator, source, value, context=None):
+        context = translator._with_resolved_whitespace_policy(source, context)
+        translator._translation_cache.put(
+            source, "default", "zh", value,
+            context_key=translator._translation_context_key(source, context))
+
+    def test_gui_save_entrypoint_persists_both_caches_relative_to_config(self):
+        with tempfile.TemporaryDirectory() as root:
+            config = self._config(root)
+            llm = self.Client()
+            engine = RAGEngine(config, llm)
+            translator = Translator(llm, engine)
+            source = "Dragonborn returns."
+            self.assertEqual(["Dragonborn"], engine.extract_keywords(source))
+            self.assertEqual("龙裔归来了。", translator.translate_text(source))
+            translator.save_translation_cache()
+
+            directory = Path(root, "local-cache")
+            self.assertTrue((directory / TranslationCache.FILENAME).is_file())
+            self.assertTrue((directory / KeywordExtractor.CACHE_FILENAME).is_file())
+            restarted = self.Client()
+            config.config["llm_search"]["api_key"] = "rotated-unit-test-key"
+            reloaded_engine = RAGEngine(config, restarted)
+            keywords, debug = reloaded_engine.extract_keywords(source, return_debug=True)
+            self.assertEqual(["Dragonborn"], keywords)
+            self.assertTrue(debug["cache_hit"])
+            self.assertEqual("龙裔归来了。", Translator(restarted, reloaded_engine).translate_text(source))
+            self.assertEqual((0, 0, 0), (restarted.calls, restarted.keyword_calls, restarted.embedding_calls))
+
+            for changed in ("model", "prompt", "glossary", "api_mode"):
+                with self.subTest(changed=changed):
+                    config = self._config(root)
+                    if changed == "model":
+                        config.config["llm_search"]["model"] = "different-search-model"
+                    if changed == "api_mode":
+                        config.config["llm_search"]["api_mode"] = "responses"
+                    if changed == "glossary":
+                        Path(root, "terms.json").write_text(
+                            json.dumps({"Dragonborn": "龙之裔"}), encoding="utf-8")
+                    trial = RAGEngine(config, restarted)
+                    if changed == "prompt":
+                        trial.prompt_manager.prompts["rag"]["keywords"] = "仅生成 JSON 数组。原文：{text}"
+                    _, debug = trial.extract_keywords(source, return_debug=True)
+                    self.assertFalse(debug["cache_hit"])
+            self.assertEqual(4, restarted.keyword_calls)
+
+    def test_ready_index_skips_network_on_local_match_or_short_text(self):
+        with tempfile.TemporaryDirectory() as root:
+            config = self._config(root)
+            llm = self.Client(keyword="MysteryName")
+            translator = Translator(llm, self._engine_with_ready_vector_index(config, llm))
+            long_hit = "Dragonborn " + "travelled far and wide across the mountains. " * 5
+            short_miss = "MysteryName " + "the " * 14
+            cases = (
+                (long_hit, "local_match", {"Dragonborn": "龙裔"}),
+                (short_miss, "short_text_local", {}),
+                ("MysteryName " + "z" * 108, "short_text_local", {}),
+            )
+            for source, route, terms in cases:
+                result = translator._run_rag_phase(source)
+                self.assertEqual(route, result["keyword_debug"]["retrieval_route"])
+                self.assertEqual(terms, result["matched_terms"])
+            self.assertEqual((0, 0), (llm.keyword_calls, llm.embedding_calls))
+
+            for source in (short_miss + "the", "MysteryName " + "z" * 109):
+                result = translator._run_rag_phase(source)
+                self.assertEqual("semantic_fallback", result["keyword_debug"]["retrieval_route"])
+            self.assertEqual((2, 1), (llm.keyword_calls, llm.embedding_calls))  # Same keyword/vector cache.
+
+    def test_cache_hit_does_not_run_semantic_fallback_even_for_long_local_miss(self):
+        with tempfile.TemporaryDirectory() as root:
+            llm = self.Client(keyword="MysteryName")
+            translator = Translator(llm, self._engine_with_ready_vector_index(self._config(root), llm))
+            source = "The MysteryName was clearly visible from the old bridge because the sky was so bright."
+            expected = "天空十分明亮，从老桥上就能清楚地看到那个无名来客。"
+            self._seed_cache(translator, source, expected)
+            self.assertEqual(expected, translator.translate_text(source, max_retries=0))
+            self.assertEqual((0, 0, 0), (llm.calls, llm.keyword_calls, llm.embedding_calls))
+
+    def test_single_and_batch_cache_guards_use_current_rich_meta_and_domain(self):
+        with tempfile.TemporaryDirectory() as root:
+            config = self._config(root)
+            old = self.Client()
+            engine = RAGEngine(config, old)
+            engine._glossary_mgr.set_rich_meta_batch({
+                "Dragonborn": {"forbidden": ["龙裔传人"]},
+                "Health": {"domain": "word_of_power", "forbidden": ["体力值"]},
+            })
+            translator = Translator(old, engine)
+            self._seed_cache(translator, "Dragonborn returns.", "龙裔传人归来了。")
+            ui = {"text_kind": "ui"}
+            self._seed_cache(translator, "Health", "体力值", ui)
+            translator.save_translation_cache()
+
+            for batch in (False, True):
+                with self.subTest(batch=batch):
+                    response = ('{"translations":[{"id":0,"translation":"龙裔归来了。"}]}'
+                                if batch else '{"translation":"龙裔归来了。"}')
+                    llm = self.Client([response])
+                    reloaded = Translator(llm, self._engine_with_ready_vector_index(config, llm))
+                    if batch:
+                        results = reloaded.translate_batch_texts(
+                            ["Dragonborn returns.", "Health"], context_hints=[None, ui], max_retries=0)
+                    else:
+                        results = [reloaded.translate_text("Dragonborn returns.", max_retries=0),
+                                   reloaded.translate_text("Health", context_hint=ui, max_retries=0)]
+                    self.assertEqual(["龙裔归来了。", "体力值"], results)
+                    self.assertEqual((1, 0, 0), (llm.calls, llm.keyword_calls, llm.embedding_calls))
 
 
 if __name__ == "__main__":

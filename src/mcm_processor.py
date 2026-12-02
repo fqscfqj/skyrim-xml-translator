@@ -2,15 +2,22 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
-import shutil
-import tempfile
 from dataclasses import dataclass
+from functools import partial
 from typing import Any, Callable, Optional
 
 from src.config.manager import ConfigManager
 from src.logging_helper import emit as log_emit
+from src.safe_xml import (
+    SaveConflictError,
+    atomic_write_bytes,
+    check_save_target,
+    read_matching_file_bytes,
+    same_document_path,
+)
 
 
 @dataclass
@@ -23,6 +30,7 @@ class MCMEntry:
     eol: str = ""  # M-06 该行原始行尾（\r\n / \r / \n；最后一行可能为空）
 
 
+MAX_MCM_BYTES = 50 * 1024 * 1024  # 独立于 GUI 和 XML 解析器的读取上限
 _SUFFIX_RE = re.compile(r"^[A-Z0-9-]+$")  # suffix白名单，拒绝/\.等路径字符
 _LINE_SPLIT_RE = re.compile(r"(\r\n|\r|\n)")  # M-05 不把U+2028等当换行；捕获分隔符以逐行保留
 _BOM_UTF8 = b"\xef\xbb\xbf"
@@ -76,22 +84,43 @@ class MCMProcessor:
         self.bom: bytes = b""  # 读入时记录的BOM，写回原样补回
         self.newline: str = "\n"
         self.trailing_newline: bool = False
+        self.original_sha256: str = ""
+        self._saved_size = 0
+        self._dirty = False
         self.last_load_error: str = ""
+        self.last_save_error: str = ""
+        self.last_save_conflict = False
         self.load_failed = load_failed  # X-10 失败原因回调，可由GUI接线
         self._records: list[tuple[str, Any, str]] = []
+
+    @property
+    def is_dirty(self) -> bool:
+        return self._dirty
 
     def load_file(self, file_path: str, load_failed: Optional[Callable[[str], None]] = None) -> bool:
         """Load *file_path*; on failure expose the reason via ``load_failed``."""
         cleaned = str(file_path or "").strip()  # 路径strip
-        self.file_path = cleaned or None
+        self.file_path = None
         self._records = []
+        self.original_sha256 = ""
+        self._saved_size = 0
+        self._dirty = False
         self.last_load_error = ""
         callback = load_failed if load_failed is not None else self.load_failed
         try:
+            if not os.path.isfile(cleaned):
+                raise FileNotFoundError(f"找不到 MCM 文件：{cleaned}")
             with open(cleaned, "rb") as f:
-                raw = f.read()
+                if os.fstat(f.fileno()).st_size > MAX_MCM_BYTES:
+                    raise ValueError("MCM 文件过大（超过 50MB）。")
+                raw = f.read(MAX_MCM_BYTES + 1)
+            if len(raw) > MAX_MCM_BYTES:
+                raise ValueError("MCM 文件过大（超过 50MB）。")
 
-            self.encoding, text, self.bom = self._decode_bytes(raw, cleaned)  # 记录读入编码+BOM
+            try:
+                self.encoding, text, self.bom = self._decode_bytes(raw, cleaned)  # 记录读入编码+BOM
+            except UnicodeDecodeError as exc:
+                raise ValueError(f"无法按 {exc.encoding} 解码 MCM 文件，请先转为 UTF-8。") from exc
             has_crlf = "\r\n" in text
             tmp = text.replace("\r\n", "")
             has_lone_lf = "\n" in tmp  # 混合换行检测
@@ -136,6 +165,8 @@ class MCMProcessor:
             entry_count = sum(1 for record in self._records if record[0] == "entry")
             if entry_count == 0:  # 0条WARNING
                 log_emit(None, cfg, "WARNING", "MCM file has 0 entries", module="mcm_processor", func="load_file")
+            self.original_sha256 = hashlib.sha256(raw).hexdigest()
+            self._saved_size = len(raw)
             self.file_path = cleaned
             return True
         except Exception as e:
@@ -163,29 +194,26 @@ class MCMProcessor:
             entry: MCMEntry = payload
             yield entry, entry.key, entry.source_text, entry.dest_text
 
-    def update_dest(self, entry: MCMEntry, translation: str, overwrite: bool = False) -> None:
-        """Set the entry's translation; without *overwrite* only empty rows change.
-
-        The default ``overwrite=False`` is the historical "fill empty rows only"
-        behaviour.  Callers that always want to replace should use
-        :meth:`set_dest` (M-09).
-        """
+    def update_dest(self, entry: MCMEntry, translation: str, overwrite: bool = False) -> bool:
+        """Set the entry's translation and return whether it changed."""
         if entry is None:
-            return
-        if isinstance(translation, bytes):  # bytes先decode
-            try:
-                translation = translation.decode("utf-8")
-            except Exception:
-                translation = translation.decode("utf-8", errors="replace")
-        safe_translation = "" if translation is None else str(translation)  # None归一化后再判
+            return False
         existing = "" if entry.dest_text is None else str(entry.dest_text)
-        if not existing.strip() or overwrite:  # 空白统一视为空
-            entry.dest_text = safe_translation
-            entry.cleared = not safe_translation.strip()  # M-08 空译文视为显式清空
+        if existing.strip() and not overwrite:
+            return False  # 不覆盖已有译文
+        if isinstance(translation, bytes):
+            translation = translation.decode("utf-8")
+        safe_translation = "" if translation is None else str(translation)
+        if safe_translation == existing:
+            return False
+        entry.dest_text = safe_translation
+        entry.cleared = not safe_translation.strip()  # M-08 空译文视为显式清空
+        self._dirty = True
+        return True
 
-    def set_dest(self, entry: MCMEntry, translation: str, overwrite: bool = True) -> None:
+    def set_dest(self, entry: MCMEntry, translation: str, overwrite: bool = True) -> bool:
         """M-09 explicit API: replace by default instead of only filling empties."""
-        self.update_dest(entry, translation, overwrite=overwrite)
+        return self.update_dest(entry, translation, overwrite=overwrite)
 
     def build_output_path(self, language_suffix: str = "source") -> str:
         if not self.file_path:
@@ -214,47 +242,67 @@ class MCMProcessor:
             base_stem = head
         return os.path.join(directory, f"{base_stem}_{force_suffix}{ext}")
 
-    def save_file(self, output_path: Optional[str] = None) -> bool:
-        if output_path is None:
-            output_path = self.file_path
-        if not output_path:
+    def save_file(self, output_path: Optional[str] = None, *, update_path: bool = True, force: bool = False) -> bool:
+        """Save in place or save as; use ``update_path=False`` for a copy."""
+        self.last_save_conflict = False
+        self.last_save_error = ""
+        if not self.file_path:
+            self.last_save_error = "没有已加载的 MCM 文件可保存。"
             return False
-        output_path = str(output_path).strip()  # 路径strip
-        if not output_path:
-            return False
-
         try:
-            content = self._build_content()
-            data = self.bom + content.encode(self.encoding)  # P0-05 先编码，失败不碰目标
-        except UnicodeEncodeError as e:
-            try:
-                cfg = ConfigManager()
-            except Exception:
-                cfg = None
-            log_emit(None, cfg, "ERROR",
-                     f"MCM content cannot be encoded as {self.encoding}: {e}",
-                     module="mcm_processor", func="save_file")
-            return False
-        except Exception as e:
-            try:
-                cfg = ConfigManager()
-            except Exception:
-                cfg = None
-            log_emit(None, cfg, "ERROR", f"Error saving MCM text: {e}", exc=e,
-                     module="mcm_processor", func="save_file")
-            return False
+            target = str(self.file_path if output_path is None else output_path).strip()
+            if not target:
+                self.last_save_error = "未指定 MCM 保存路径。"
+                return False
+            same_target = same_document_path(target, self.file_path)
+            check_target = partial(check_save_target, target, self.original_sha256, self._saved_size)
+            if same_target and not self._dirty:
+                try:
+                    check_target()
+                except SaveConflictError:
+                    if not force:
+                        raise
+                else:
+                    if update_path:
+                        self.file_path = target
+                    return True
 
-        try:
-            self._write_bytes_atomic(output_path, data)
-            return True
-        except Exception as e:
+            data = None if self._dirty or same_target else read_matching_file_bytes(
+                self.file_path, self.original_sha256, self._saved_size
+            )
+            digest, newline, trailing_newline = self.original_sha256, self.newline, self.trailing_newline
+            if data is None:
+                content = self._build_content()
+                data = self.bom + content.encode(self.encoding)
+                digest = hashlib.sha256(data).hexdigest()
+                newline = self._detect_newline(content)
+                trailing_newline = content.endswith(("\n", "\r"))
+            atomic_write_bytes(target, data, before_replace=check_target if same_target and not force else None)
+        except SaveConflictError as exc:
+            self.last_save_conflict = True
+            self.last_save_error = str(exc)
+            return False
+        except Exception as exc:
+            if isinstance(exc, UnicodeEncodeError):
+                self.last_save_error = f"无法用 {self.encoding} 编码保存 MCM 文件：{exc}"
+            else:
+                self.last_save_error = f"保存 MCM 文件失败：{exc}"
             try:
                 cfg = ConfigManager()
             except Exception:
                 cfg = None
-            log_emit(None, cfg, "ERROR", f"Error saving MCM text: {e}", exc=e,
-                     module="mcm_processor", func="save_file")
+            log_emit(None, cfg, "ERROR", self.last_save_error, exc=exc, module="mcm_processor", func="save_file")
             return False
+        if update_path:
+            self.file_path = target
+        # Replacing a different symlink may leave the loaded path unchanged.
+        if update_path or (same_target and same_document_path(target, self.file_path)):
+            self.original_sha256 = digest
+            self._saved_size = len(data)
+            self.newline = newline
+            self.trailing_newline = trailing_newline
+            self._dirty = False
+        return True
 
     def _build_content(self) -> str:
         chunks: list[str] = []
@@ -273,46 +321,6 @@ class MCMProcessor:
             chunks.append(f"{prefix}{entry.key}\t{final_text}{eol}")  # M-06 逐行原样行尾
 
         return "".join(chunks)
-
-    @staticmethod
-    def _write_bytes_atomic(target: str, data: bytes) -> None:
-        # 同目录tmp+fsync+replace，.bak只在目标存在且尚无备份时创建
-        directory = os.path.dirname(os.path.abspath(target)) or "."
-        os.makedirs(directory, exist_ok=True)
-        fd, tmp_path = tempfile.mkstemp(suffix=".mcm.tmp", dir=directory)
-        created_backup = False
-        backup_path = target + ".bak"
-        try:
-            with os.fdopen(fd, "wb") as f:
-                f.write(data)
-                f.flush()
-                try:
-                    os.fsync(f.fileno())
-                except Exception:
-                    pass
-            if os.path.exists(target) and not os.path.exists(backup_path):
-                try:
-                    has_content = os.path.getsize(target) > 0
-                except OSError:
-                    has_content = True
-                if has_content:  # 空临时文件（GUI先mkstemp再写入）无需备份
-                    shutil.copy2(target, backup_path)
-                    created_backup = True
-            try:
-                os.replace(tmp_path, target)
-            except Exception:
-                if created_backup:  # 保存失败时不留下新备份
-                    try:
-                        os.remove(backup_path)
-                    except Exception:
-                        pass
-                raise
-        finally:
-            try:
-                if os.path.exists(tmp_path):
-                    os.remove(tmp_path)
-            except Exception:
-                pass
 
     @staticmethod
     def _parse_entry_line(line: str) -> Optional[tuple[str, str, str]]:
@@ -339,11 +347,11 @@ class MCMProcessor:
     def _decode_bytes(cls, raw: bytes, path_for_log: str = "") -> tuple[str, str, bytes]:
         # BOM优先并区分BE/LE；剥离BOM并单独返回，写回时原样补回
         if raw.startswith(_BOM_UTF8):
-            return "utf-8", raw[len(_BOM_UTF8):].decode("utf-8", errors="replace"), _BOM_UTF8
+            return "utf-8", raw[len(_BOM_UTF8):].decode("utf-8"), _BOM_UTF8
         if raw.startswith(_BOM_UTF16_LE):
-            return "utf-16-le", raw[2:].decode("utf-16-le", errors="replace"), _BOM_UTF16_LE  # LE/BE区分
+            return "utf-16-le", raw[2:].decode("utf-16-le"), _BOM_UTF16_LE  # LE/BE区分
         if raw.startswith(_BOM_UTF16_BE):
-            return "utf-16-be", raw[2:].decode("utf-16-be", errors="replace"), _BOM_UTF16_BE
+            return "utf-16-be", raw[2:].decode("utf-16-be"), _BOM_UTF16_BE
         if not raw:
             return "utf-8", "", b""
         if b"\x00" in raw:  # 含NUL大概率无BOM的UTF-16
@@ -352,7 +360,7 @@ class MCMProcessor:
                     text = raw.decode(enc)
                     if "\t" in text or "\n" in text:  # 含制表/换行才可信
                         return enc, text, b""  # 原本无BOM则写回不补BOM
-                except Exception:
+                except UnicodeDecodeError:
                     continue
         try:  # 先试utf-8严格解码
             return "utf-8", raw.decode("utf-8"), b""
@@ -362,31 +370,25 @@ class MCMProcessor:
             cfg = ConfigManager()
         except Exception:
             cfg = None
-        try:  # M-01 GBK优先，但需CJK占比可信，避免cp1252西文被误解成CJK乱码
-            text = raw.decode("gbk")
+        try:  # GBK 优先但需可信的 CJK 比例，避免误解读 cp1252 西文
+            gbk_text = raw.decode("gbk")
         except UnicodeDecodeError:
-            text = None
-        if text is not None and cls._looks_like_cjk_text(text):
-            log_emit(None, cfg, "WARNING",
-                     f"MCM {path_for_log} not UTF-8, fallback to gbk",
-                     module="mcm_processor", func="_decode_bytes")
-            return "gbk", text, b""
-        try:
-            text = raw.decode("cp1252")
-        except UnicodeDecodeError:
-            text = None
-        if text is not None:
-            log_emit(None, cfg, "WARNING",
-                     f"MCM {path_for_log} not UTF-8, fallback to cp1252",
-                     module="mcm_processor", func="_decode_bytes")
-            return "cp1252", text, b""
+            gbk_text = None
+        encoding = "gbk"
+        if gbk_text is not None and cls._looks_like_cjk_text(gbk_text):
+            text = gbk_text
+        else:
+            try:
+                text = raw.decode("cp1252")
+                encoding = "cp1252"
+            except UnicodeDecodeError as exc:
+                if gbk_text is None:
+                    raise ValueError("无法按 UTF-8、GBK 或 Windows-1252 解码 MCM 文件，请先转为 UTF-8。") from exc
+                text = gbk_text
         log_emit(None, cfg, "WARNING",
-                 f"MCM {path_for_log} not UTF-8, fallback to GBK with replacement",
+                 f"MCM {path_for_log} not UTF-8, fallback to {encoding}",
                  module="mcm_processor", func="_decode_bytes")
-        text = raw.decode("gbk", errors="replace")  # cp936兼容gbk
-        if "\ufffd" in text:
-            log_emit(None, cfg, "WARNING", "MCM decoding used replacement chars", module="mcm_processor", func="_decode_bytes")
-        return "gbk", text, b""
+        return encoding, text, b""
 
     @staticmethod
     def _looks_like_cjk_text(text: str) -> bool:

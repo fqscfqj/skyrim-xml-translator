@@ -261,8 +261,6 @@
     "option_color_mode_dark": "深色",
     "label_source_language": "源语言（Source Language）:",
     "tooltip_source_language": "源文本语言。文件语言混合或不确定时建议使用自动检测。",
-    "label_target_language": "目标语言（Target Language）:",
-    "tooltip_target_language": "翻译输出语言，会写入提示词并影响模型输出。",
     "label_mcm_output_suffix": "MCM 输出后缀:",
     "tooltip_mcm_output_suffix": "保存 MCM 文本文件时使用的语言后缀，例如强制 _CHINESE 或保持源后缀。",
     "label_mcm_auto_export": "MCM 翻译完成后自动输出到源目录",
@@ -402,6 +400,13 @@
     ,"msg_rag_advanced_reset_done": "RAG 高级参数已重置，点击“保存配置”后生效。"
     ,"msg_invalid_base_url": "{group} / {field} 的 URL 无效。请使用完整的 http:// 或 https:// 地址。"
     ,"msg_cannot_switch_file_while_task_active": "当前有翻译或术语任务正在运行，请先停止任务再打开其它文件。"
+    ,"msg_unsaved_changes": "当前文件有未保存的修改。是否先保存？"
+    ,"msg_stop_before_close": "请先停止翻译任务，再关闭窗口。"
+    ,"msg_save_conflict": "文件在加载后已被外部修改。请选择另存为、覆盖或取消。"
+    ,"btn_overwrite_file": "覆盖"
+    ,"msg_confirm_overwrite_file": "目标已存在，是否覆盖？\n{path}"
+    ,"msg_mcm_auto_export_target_exists": "自动导出的目标已存在，请使用另存为：{path}"
+    ,"label_retranslate_all": "重新翻译已有译文"
     ,"msg_invalid_mcm_output_suffix": "配置中的 MCM 输出语言后缀“{suffix}”无效，请选择合法的语言后缀或 source。"
     ,"msg_vector_index_stale_prompt": "向量索引未就绪（{reason}）：{detail}\n是否先重建索引再翻译？"
     ,"step_rag_tasks": "1. RAG任务"

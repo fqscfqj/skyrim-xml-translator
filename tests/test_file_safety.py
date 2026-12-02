@@ -4,6 +4,7 @@ All fixtures are created under %TEMP% so the repository's gitignored *.xml files
 never touched.
 """
 
+import hashlib
 import os
 import tempfile
 import unittest
@@ -11,7 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from src.esp_xml_processor import ESPXMLProcessor
-from src.mcm_processor import MCMProcessor
+from src.mcm_processor import MAX_MCM_BYTES, MCMProcessor
 from src.xml_content import IllegalXMLCharacterError, sanitize_xml_text
 from src.xml_processor import XMLProcessor
 
@@ -96,13 +97,26 @@ class MCMIndentationAndOverwriteTests(_TempFixtureTestCase):
         self.assertTrue(processor.load_file(str(path)))
         entry = next(processor.get_strings())[0]
 
-        processor.update_dest(entry, "ignored")
+        self.assertFalse(processor.update_dest(entry, "ignored"))
         self.assertEqual("Hello", entry.dest_text)
+        self.assertFalse(processor.is_dirty)
 
-        processor.set_dest(entry, "replaced")
+        self.assertTrue(processor.set_dest(entry, "replaced"))
+        self.assertTrue(processor.is_dirty)
         self.assertEqual("replaced", entry.dest_text)
         self.assertTrue(processor.save_file())
+        self.assertFalse(processor.is_dirty)
         self.assertEqual(b"$A\treplaced\r\n", path.read_bytes())
+
+    def test_set_empty_dest_to_empty_is_not_a_change(self):
+        path = self._write_bytes("empty-value.txt", b"$A\t\r\n")
+        processor = MCMProcessor()
+        self.assertTrue(processor.load_file(path))
+        entry = next(processor.get_strings())[0]
+        self.assertFalse(processor.set_dest(entry, ""))
+        self.assertFalse(processor.is_dirty)
+        self.assertTrue(processor.update_dest(entry, "New"))
+        self.assertTrue(processor.is_dirty)
 
 
 class MCMAtomicSaveTests(_TempFixtureTestCase):
@@ -118,6 +132,9 @@ class MCMAtomicSaveTests(_TempFixtureTestCase):
         processor.update_dest(entry, "无法用cp1252保存的中文", overwrite=True)
 
         self.assertFalse(processor.save_file())
+        self.assertFalse(processor.last_save_conflict)
+        self.assertIn("cp1252", processor.last_save_error)
+        self.assertTrue(processor.is_dirty)
         self.assertEqual(original, path.read_bytes())
         self.assertFalse(Path(str(path) + ".bak").exists())
 
@@ -218,21 +235,21 @@ class MCMAtomicSaveTests(_TempFixtureTestCase):
         self.assertTrue(processor.save_file())
         self.assertEqual(original, path.read_bytes())
 
-    def test_bak_is_created_once_and_never_overwritten(self):
-        original = b"$A\tHello\r\n"
-        path = self._write_bytes("bak.txt", original)
-
+    def test_save_does_not_create_or_modify_backup(self):
+        path = self._write_bytes("bak.txt", b"$A\tHello\r\n")
         processor = MCMProcessor()
         self.assertTrue(processor.load_file(str(path)))
         entry = next(processor.get_strings())[0]
+        backup = path.with_suffix(".txt.bak")
 
-        processor.update_dest(entry, "First", overwrite=True)
+        processor.set_dest(entry, "First")
         self.assertTrue(processor.save_file())
-        self.assertEqual(original, (self.temp_dir / "bak.txt.bak").read_bytes())
+        self.assertFalse(backup.exists())
 
-        processor.update_dest(entry, "Second", overwrite=True)
+        backup.write_bytes(b"existing backup")
+        processor.set_dest(entry, "Second")
         self.assertTrue(processor.save_file())
-        self.assertEqual(original, (self.temp_dir / "bak.txt.bak").read_bytes())
+        self.assertEqual(b"existing backup", backup.read_bytes())
 
     def test_empty_temp_target_does_not_leave_a_backup(self):
         source = self._write_bytes("gui.txt", b"$A\tHello\r\n")
@@ -241,8 +258,47 @@ class MCMAtomicSaveTests(_TempFixtureTestCase):
 
         fd, tmp_name = tempfile.mkstemp(suffix=".mcm", dir=str(self.temp_dir))
         os.close(fd)
-        self.assertTrue(processor.save_file(tmp_name))
+        self.assertTrue(processor.save_file(tmp_name, update_path=False))
         self.assertFalse(Path(tmp_name + ".bak").exists())
+        self.assertEqual(str(source), processor.file_path)
+
+
+class MCMLoadSafetyTests(_TempFixtureTestCase):
+    def test_file_size_cap_and_bounded_read(self):
+        self.assertEqual(50 * 1024 * 1024, MAX_MCM_BYTES)
+        raw = b"$A\tHello"
+        path = self._write_bytes("size.txt", raw)
+        processor = MCMProcessor()
+        with patch("src.mcm_processor.MAX_MCM_BYTES", len(raw)):
+            with path.open("rb") as stream, patch("src.mcm_processor.open", create=True) as mock_open:
+                bounded_stream = mock_open.return_value.__enter__.return_value
+                bounded_stream.fileno.return_value = stream.fileno()
+                bounded_stream.read.side_effect = stream.read
+                self.assertTrue(processor.load_file(path))
+                bounded_stream.read.assert_called_once_with(len(raw) + 1)
+            path.write_bytes(raw + b"!")
+            self.assertFalse(processor.load_file(path))
+        self.assertIn("文件过大", processor.last_load_error)
+        self.assertEqual("", processor.original_sha256)
+        self.assertIsNone(processor.file_path)
+
+    def test_bad_encoding_is_reported_instead_of_using_replacement(self):
+        invalid = (
+            b"\xef\xbb\xbf$A\t\xe9",  # Malformed UTF-8 with an explicit BOM.
+            b"\xff\xfe$\x00A\x00\t",  # Truncated UTF-16 LE code unit.
+            b"\xfe\xff\x00$\x00A\x00",  # Truncated UTF-16 BE code unit.
+            b"$A\t\x81",  # Invalid in UTF-8, GBK and CP1252.
+        )
+        for raw in invalid:
+            with self.subTest(raw=raw):
+                path = self._write_bytes("encoding.txt", raw)
+                messages = []
+                processor = MCMProcessor(load_failed=messages.append)
+                self.assertFalse(processor.load_file(path))
+                self.assertEqual([processor.last_load_error], messages)
+                self.assertIn("解码", processor.last_load_error)
+                self.assertFalse(list(processor.get_strings()))
+                self.assertEqual(raw, path.read_bytes())
 
 
 class MCMPathAndSuffixTests(_TempFixtureTestCase):
@@ -265,6 +321,42 @@ class MCMPathAndSuffixTests(_TempFixtureTestCase):
             str(self.temp_dir / "MyMod_POLISH.txt"),
             processor.build_output_path("polish"),
         )
+
+    def test_export_copy_preserves_dirty_and_save_as_changes_future_target(self):
+        original = b"$A\tHello\r\n"
+        source = self._write_bytes("source.txt", original)
+        copy = self.temp_dir / "export.txt"
+        target = self.temp_dir / "save-as.txt"
+        processor = MCMProcessor()
+        self.assertTrue(processor.load_file(source))
+        entry = next(processor.get_strings())[0]
+        self.assertTrue(processor.set_dest(entry, "First"))
+
+        self.assertTrue(processor.save_file(copy, update_path=False))
+        self.assertEqual(b"$A\tFirst\r\n", copy.read_bytes())
+        self.assertEqual(str(source), processor.file_path)
+        self.assertEqual(hashlib.sha256(original).hexdigest(), processor.original_sha256)
+        self.assertTrue(processor.is_dirty)
+        self.assertEqual(original, source.read_bytes())
+
+        self.assertTrue(processor.save_file(target))
+        self.assertEqual(str(target), processor.file_path)
+        self.assertEqual(hashlib.sha256(target.read_bytes()).hexdigest(), processor.original_sha256)
+        self.assertFalse(processor.is_dirty)
+        self.assertTrue(processor.set_dest(entry, "Second"))
+        self.assertTrue(processor.save_file())
+        self.assertEqual(b"$A\tSecond\r\n", target.read_bytes())
+        self.assertEqual(original, source.read_bytes())
+        self.assertFalse(processor.is_dirty)
+
+    def test_save_without_retargeting_to_same_path_still_persists_changes(self):
+        processor = self._load()
+        entry = next(processor.get_strings())[0]
+        self.assertTrue(processor.set_dest(entry, "First"))
+        self.assertTrue(processor.save_file(update_path=False))
+        self.assertFalse(processor.is_dirty)
+        self.assertIn(b"First", Path(processor.file_path).read_bytes())
+        self.assertTrue(processor.save_file())  # Baseline now reflects the save.
 
     def test_source_suffix_keeps_the_original_path(self):
         processor = self._load()
@@ -305,35 +397,6 @@ class XMLNodeWriteSafetyTests(_TempFixtureTestCase):
             processor.update_dest(node, "bad\x01text", overwrite=True)
 
         self.assertIsNone(processor.root.find(".//Dest"))
-
-    def test_second_save_keeps_first_backup(self):
-        original = _xml_fixture().encode("utf-8")
-        path = self._write_bytes("backup.xml", original)
-        processor = XMLProcessor()
-        self.assertTrue(processor.load_file(str(path)))
-        entry = next(processor.get_strings())[0]
-
-        processor.update_dest(entry[0], "第一次", overwrite=True)
-        self.assertTrue(processor.save_file())
-        backup_path = self.temp_dir / "backup.xml.bak"
-        self.assertEqual(original, backup_path.read_bytes())
-
-        processor.update_dest(entry[0], "第二次", overwrite=True)
-        self.assertTrue(processor.save_file())
-        self.assertEqual(original, backup_path.read_bytes())
-
-    def test_failed_save_does_not_create_backup(self):
-        original = _xml_fixture().encode("utf-8")
-        path = self._write_bytes("fail.xml", original)
-        processor = XMLProcessor()
-        self.assertTrue(processor.load_file(str(path)))
-        processor.update_dest(next(processor.get_strings())[0], "新译文", overwrite=True)
-
-        with patch("src.xml_processor.os.replace", side_effect=OSError("replace failed")):
-            self.assertFalse(processor.save_file())
-
-        self.assertEqual(original, path.read_bytes())
-        self.assertFalse((self.temp_dir / "fail.xml.bak").exists())
 
     def test_save_as_switches_the_write_target(self):
         original = _xml_fixture().encode("utf-8")
@@ -395,19 +458,129 @@ class ESPXMLSavePathTests(_TempFixtureTestCase):
         self.assertIn("第二次", target.read_text(encoding="utf-8"))
         self.assertNotIn("第一次", source.read_text(encoding="utf-8"))
 
-    def test_second_save_keeps_first_backup(self):
-        original = _esp_xml_fixture().encode("utf-8")
-        path = self._write_bytes("esp_backup.xml", original)
-        processor = ESPXMLProcessor()
-        self.assertTrue(processor.load_file(str(path)))
-        entry = next(processor.get_strings())[0]
 
-        processor.update_dest(entry[0], "第一次", overwrite=True)
-        self.assertTrue(processor.save_file())
+class ProcessorSaveSafetyTests(_TempFixtureTestCase):
+    def _cases(self):
+        fixtures = (
+            (XMLProcessor, "regular.xml", _xml_fixture().encode()),
+            (ESPXMLProcessor, "esp.xml", _esp_xml_fixture().encode()),
+            (MCMProcessor, "menu.txt", b"$A\tHello\r\n"),
+        )
+        for processor_type, filename, original in fixtures:
+            path = self._write_bytes(filename, original)
+            processor = processor_type()
+            self.assertTrue(processor.load_file(path))
+            entry, _, _, dest = next(processor.get_strings())
+            yield processor, path, original, entry, dest
 
-        processor.update_dest(entry[0], "第二次", overwrite=True)
-        self.assertTrue(processor.save_file())
-        self.assertEqual(original, (self.temp_dir / "esp_backup.xml.bak").read_bytes())
+    def test_external_same_length_edit_conflicts_until_forced_and_baseline_refreshes(self):
+        for processor, path, original, entry, dest in self._cases():
+            with self.subTest(processor=type(processor).__name__):
+                old_digest = hashlib.sha256(original).hexdigest()
+                self.assertEqual(old_digest, processor.original_sha256)
+                self.assertFalse(processor.is_dirty)
+                self.assertFalse(processor.set_dest(entry, dest))
+                self.assertFalse(processor.is_dirty)
+                self.assertTrue(processor.set_dest(entry, "Local"))
+                self.assertTrue(processor.is_dirty)
+                external = original.replace(b"Hello", b"Other")
+                old_stat = path.stat()
+                path.write_bytes(external)
+                os.utime(path, ns=(old_stat.st_atime_ns, old_stat.st_mtime_ns))
+
+                with patch("src.safe_xml._HASH_CHUNK_BYTES", 7):
+                    self.assertFalse(processor.save_file())
+                self.assertTrue(processor.last_save_conflict)
+                self.assertIn("外部修改", processor.last_save_error)
+                self.assertTrue(processor.is_dirty)
+                self.assertEqual(old_digest, processor.original_sha256)
+                self.assertEqual(external, path.read_bytes())
+
+                self.assertTrue(processor.save_file(force=True))
+                saved = path.read_bytes()
+                self.assertIn(b"Local", saved)
+                self.assertNotIn(b"Other", saved)
+                self.assertFalse(processor.last_save_conflict)
+                self.assertEqual("", processor.last_save_error)
+                self.assertFalse(processor.is_dirty)
+                self.assertEqual(hashlib.sha256(saved).hexdigest(), processor.original_sha256)
+                self.assertFalse(Path(str(path) + ".bak").exists())
+
+                backup = self._write_bytes(path.name + ".bak", b"existing backup")
+                processor.set_dest(entry, "Second")
+                self.assertTrue(processor.save_file())
+                self.assertIn(b"Second", path.read_bytes())
+                self.assertEqual(b"existing backup", backup.read_bytes())
+
+    def test_clean_save_as_keeps_the_loaded_snapshot_not_the_changed_source(self):
+        for processor, path, original, _, _ in self._cases():
+            with self.subTest(processor=type(processor).__name__):
+                external = original.replace(b"Hello", b"Other")
+                path.write_bytes(external)
+                self.assertFalse(processor.save_file())
+                self.assertTrue(processor.last_save_conflict)
+                self.assertFalse(processor.is_dirty)
+
+                target = path.with_name("copy_" + path.name)
+                self.assertTrue(processor.save_file(target))
+                self.assertFalse(processor.last_save_conflict)
+                self.assertEqual("", processor.last_save_error)
+                self.assertEqual(str(target), processor.file_path)
+                self.assertIn(b"Hello", target.read_bytes())
+                self.assertNotIn(b"Other", target.read_bytes())
+                self.assertEqual(external, path.read_bytes())
+                self.assertTrue(processor.save_file())
+
+    def test_clean_force_save_restores_snapshot_when_original_is_deleted(self):
+        for processor, path, _, _, _ in self._cases():
+            with self.subTest(processor=type(processor).__name__):
+                path.unlink()
+                self.assertFalse(processor.save_file())
+                self.assertTrue(processor.last_save_conflict)
+                self.assertIn("不存在", processor.last_save_error)
+                self.assertFalse(path.exists())
+                self.assertTrue(processor.save_file(force=True))
+                self.assertIn(b"Hello", path.read_bytes())
+                self.assertFalse(processor.last_save_conflict)
+
+    def test_replace_or_flush_failure_keeps_existing_save_as_target_and_dirty(self):
+        for processor, path, original, entry, _ in self._cases():
+            target = self._write_bytes("copy_" + path.name, b"existing target")
+            processor.set_dest(entry, "Local")
+            for operation in ("replace", "fsync"):
+                with self.subTest(processor=type(processor).__name__, operation=operation):
+                    with patch(f"src.safe_xml.os.{operation}", side_effect=OSError(f"{operation} failed")):
+                        self.assertFalse(processor.save_file(target))
+                    self.assertFalse(processor.last_save_conflict)
+                    self.assertIn(operation, processor.last_save_error)
+                    self.assertTrue(processor.is_dirty)
+                    self.assertEqual(str(path), processor.file_path)
+                    self.assertEqual(original, path.read_bytes())
+                    self.assertEqual(b"existing target", target.read_bytes())
+                    self.assertFalse(Path(str(target) + ".bak").exists())
+                    self.assertFalse(list(self.temp_dir.glob("*.tmp")))
+
+    def test_external_edit_while_staging_is_not_replaced(self):
+        for processor, path, original, entry, _ in self._cases():
+            with self.subTest(processor=type(processor).__name__):
+                processor.set_dest(entry, "Local")
+                external = original.replace(b"Hello", b"Other")
+                with patch("src.safe_xml.os.fsync", side_effect=lambda _: path.write_bytes(external)):
+                    self.assertFalse(processor.save_file())
+                self.assertTrue(processor.last_save_conflict)
+                self.assertTrue(processor.is_dirty)
+                self.assertEqual(external, path.read_bytes())
+                self.assertFalse(list(self.temp_dir.glob("*.tmp")))
+
+    def test_invalid_save_resets_conflict_and_provides_an_error(self):
+        for processor, path, _, _, _ in self._cases():
+            with self.subTest(processor=type(processor).__name__):
+                path.unlink()
+                self.assertFalse(processor.save_file())
+                self.assertTrue(processor.last_save_conflict)
+                self.assertFalse(processor.save_file(" "))
+                self.assertFalse(processor.last_save_conflict)
+                self.assertIn("保存路径", processor.last_save_error)
 
 
 class SafeXMLPrecheckTests(_TempFixtureTestCase):

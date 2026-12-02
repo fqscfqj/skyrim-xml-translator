@@ -114,6 +114,17 @@ class RAGSearchReferenceExamplesTests(unittest.TestCase):
             manager, _DummyConfig(), _DummyLLMClient(),
         )
 
+    def test_local_lookup_reuses_long_exact_memory_without_embeddings(self):
+        source = "The Archivist holds the records of the province and remembers every oath " * 5
+        source = source.strip()
+        self.assertGreater(len(source), 200)
+        searcher = self._searcher({source: "典藏官保管全省的档案，铭记每一项誓约。"}, [1.0])
+        self.assertEqual(
+            searcher.search(["Archivist"], source_text=source, local_only=True),
+            searcher.glossary_manager.glossary,
+        )
+        self.assertEqual(searcher.llm_client.embedding_calls, [])
+
     def test_sentence_examples_reach_prompt_without_becoming_matches(self):
         entries = {
             "Housecarl! No!": "侍卫！不！",

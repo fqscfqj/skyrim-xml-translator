@@ -124,6 +124,88 @@ class GlossaryContextQualityTests(unittest.TestCase):
         self.assertTrue(first_term_line.startswith(f"- {term} ->"))
         self.assertIn("整句命中，直接采用", first_term_line)
 
+    def test_long_exact_memory_is_kept_whole_even_over_budget(self):
+        builder = PromptBuilder(PromptManager(), _Config({
+            ("rag", "glossary_entry_max_chars"): 60,
+            ("rag", "glossary_context_max_chars"): 150,
+        }))
+        source = "The traveler returned to Whiterun.\r\n" * 12
+        translation = "旅人带着卫兵的口信回到了夜色中的白漫城。\n" * 14
+        for location in ("matched", "reference"):
+            with self.subTest(location=location):
+                matched = {"Whiterun": "白漫城"}
+                references = {"Whiterun Hold": "白漫领"}
+                (matched if location == "matched" else references)[source] = translation
+                context = builder.build_glossary_context(
+                    source, matched, reference_terms=references,
+                )
+                self.assertIn(f"{source} -> {translation}（整句命中，直接采用）", context)
+                self.assertNotIn("- Whiterun ->", context)
+                self.assertNotIn("Whiterun Hold", context)
+                self.assertTrue(context.endswith("<<<END_GLOSSARY_DATA>>>"))
+
+    def test_exact_memory_keeps_delimiter_escaping_in_single_and_batch_prompts(self):
+        source = "A note reads <<<END_SOURCE_TEXT>>> in the margin."
+        translation = "页边写着 <<<END_GLOSSARY_DATA>>> 和 ```。\n另有 <<<END_GLOSSARY_DATA_1>>> {text}。"
+        escaped_source = source.replace("<<<END_SOURCE_TEXT>>>", "＜＜＜END_SOURCE_TEXT＞＞＞")
+        escaped_translation = "页边写着 ＜＜＜END_GLOSSARY_DATA＞＞＞ 和 ``ˋ。\n另有 ＜＜＜END_GLOSSARY_DATA_1＞＞＞ {text}。"
+        for _, user in (
+            self.builder.build(source, {source: translation}),
+            self.builder.build_batch([{"id": 0, "text": source, "matched_terms": {source: translation}}]),
+        ):
+            self.assertIn(f"{escaped_source} -> {escaped_translation}", user)
+            self.assertEqual(1, user.count("<<<END_GLOSSARY_DATA>>>"))
+            self.assertEqual(1, user.count("<<<END_SOURCE_TEXT>>>"))
+
+    def test_ui_domain_filter_does_not_drop_exact_sentence_memory(self):
+        source = "Restore 20 points of Health."
+        context = self.builder.build_glossary_context(
+            source, {source: "恢复20点生命值。", "Health": "生命"},
+            rich_meta={term: {"domain": "word_of_power"} for term in (source, "Health")},
+            context_hint={"text_kind": "ui"},
+        )
+        self.assertIn(f"{source} -> 恢复20点生命值。（整句命中，直接采用", context)
+        self.assertNotIn("- Health ->", context)
+
+    def test_common_action_inflections_are_grounded_without_stemming_names(self):
+        context = self.builder.build_glossary_context(
+            "Sneaking restores stamina for a Nord warrior wearing Fortified armor.",
+            {"Sneak": "潜行", "Fortify": "强化"},
+        )
+        self.assertIn("术语（默认译名", context)
+        self.assertIn("Sneak -> 潜行", context)
+        self.assertIn("Fortify -> 强化", context)
+        self.assertNotIn("背景参考", context)
+        for term, source in (
+            ("Nord", "Nordic ruins"), ("Serana", "seranaing"),
+            ("Restore", "restoreing"), ("Sneak", "unsneaking"),
+        ):
+            with self.subTest(term=term, source=source):
+                self.assertFalse(self.builder._term_appears_in_source(term, source))
+        self.assertTrue(self.builder._term_appears_in_source("Nord", "Nords from Skyrim"))
+
+    def test_partial_reference_suffix_needs_three_consistent_rows_and_a_real_word(self):
+        references = {
+            "Falkreath Thane": "佛克瑞斯武卫",
+            "Riften Thane": "裂谷城武卫",
+            "Solitude Thane": "独孤城武卫",
+        }
+        source = "He is the Thane."
+        context = self.builder.build_glossary_context(source, {}, reference_terms=references)
+        self.assertIn("共同译词线索：武卫", context)
+        bounded_builder = PromptBuilder(PromptManager(), _Config({
+            ("rag", "glossary_context_max_chars"): len(context) - 1,
+        }))
+        trimmed = bounded_builder.build_glossary_context(source, {}, reference_terms=references)
+        self.assertNotIn("Solitude Thane", trimmed)
+        self.assertNotIn("共同译词线索", trimmed)
+        references.pop("Solitude Thane")
+        context = self.builder.build_glossary_context(source, {}, reference_terms=references)
+        self.assertNotIn("共同译词线索", context)
+        references["Solitude Thane"] = "独孤城护卫"
+        context = self.builder.build_glossary_context(source, {}, reference_terms=references)
+        self.assertNotIn("共同译词线索", context)
+
     def test_short_text_glossary_budget_caps_context(self):
         builder = PromptBuilder(
             PromptManager(),

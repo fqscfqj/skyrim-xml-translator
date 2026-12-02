@@ -46,7 +46,7 @@ class RAGConfig:
     short_term_max_results: int = 5
     long_term_max_results: int = 2
     short_term_max_chars: int = 32
-    keyword_max_queries: int = 128
+    keyword_max_queries: int = 32
     keyword_task_decompose_enabled: bool = True
     keyword_task_keep_original: bool = False
     min_vector_score: float = 0.45
@@ -84,6 +84,11 @@ class RAGConfig:
     short_text_glossary_max_chars: int = 1200
 
 
+# Prompts are intentionally written for Simplified Chinese output; the target
+# language is not user-selectable.
+FIXED_TARGET_LANGUAGE = "zh"
+
+
 @dataclass
 class GeneralConfig:
     log_level: str = "INFO"
@@ -92,7 +97,7 @@ class GeneralConfig:
     language: str = "auto"
     color_mode: str = "auto"
     source_language: str = "auto"
-    target_language: str = "zh"
+    target_language: str = FIXED_TARGET_LANGUAGE
     mcm_output_language_suffix: str = "source"
     mcm_auto_export: bool = True
     task_completion_sound_enabled: bool = False
@@ -169,6 +174,7 @@ _CHOICES: dict[tuple[str, str], set] = {
     ("general", "color_mode"): {"auto", "light", "dark"},
     ("general", "language"): {"auto", "en", "zh", "zh-Hant", "zh_Hant",
                               "ja", "ko", "fr", "de", "es", "ru"},
+    ("general", "target_language"): {FIXED_TARGET_LANGUAGE},
 }
 
 _RANGES: dict[tuple[str, str], tuple[float | None, float | None]] = {

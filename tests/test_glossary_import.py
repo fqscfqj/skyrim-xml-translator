@@ -5,9 +5,12 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import mock_open, patch
 
 from src.rag.glossary_import import (
     GlossaryImportError,
+    MAX_GLOSSARY_IMPORT_BYTES,
     parse_delimited_text,
     parse_glossary_file,
     parse_json_text,
@@ -200,6 +203,35 @@ class FileImportTests(unittest.TestCase):
             result = parse_glossary_file(str(path))
         self.assertEqual(result.format_kind, "tsv_legacy")
         self.assertEqual(result.terms, {"A": "甲"})
+
+    def test_file_at_byte_limit_is_accepted(self):
+        payload = "Dragonborn,龙裔\n".encode("utf-16")
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "terms.csv"
+            path.write_bytes(payload)
+            with patch("src.rag.glossary_import.MAX_GLOSSARY_IMPORT_BYTES", len(payload)):
+                result = parse_glossary_file(str(path))
+        self.assertEqual(result.terms, {"Dragonborn": "龙裔"})
+        self.assertEqual(result.encoding, "utf-16")
+
+    def test_oversized_file_is_rejected_without_opening_it(self):
+        self.assertEqual(MAX_GLOSSARY_IMPORT_BYTES, 50 * 1024 * 1024)
+        too_large = SimpleNamespace(st_size=MAX_GLOSSARY_IMPORT_BYTES + 1)
+        with patch("src.rag.glossary_import.os.stat", return_value=too_large), \
+                patch("src.rag.glossary_import.open", create=True) as open_file:
+            with self.assertRaisesRegex(GlossaryImportError, "大小上限.*52,428,800"):
+                parse_glossary_file("oversized.json")
+        open_file.assert_not_called()
+
+    def test_read_is_bounded_even_if_file_grows_after_stat(self):
+        limit = 16
+        opened = mock_open(read_data=b"x" * (limit + 1))
+        with patch("src.rag.glossary_import.MAX_GLOSSARY_IMPORT_BYTES", limit), \
+                patch("src.rag.glossary_import.os.stat", return_value=SimpleNamespace(st_size=limit)), \
+                patch("src.rag.glossary_import.open", opened, create=True):
+            with self.assertRaisesRegex(GlossaryImportError, "大小上限.*16"):
+                parse_glossary_file("growing.csv")
+        opened.return_value.read.assert_called_once_with(limit + 1)
 
     def test_missing_file_surfaces(self):
         with self.assertRaises(FileNotFoundError):

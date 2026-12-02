@@ -11,7 +11,7 @@ from PyQt6.QtWidgets import QApplication, QMessageBox
 from PyQt6.QtCore import QTimer
 from PyQt6.QtGui import QPalette, QColor
 from src.gui_main import MainWindow
-from src.logging_helper import emit as log_emit
+from src.logging_helper import emit as log_emit, _redact_sensitive_text
 from src.config.manager import ConfigManager
 
 
@@ -151,13 +151,17 @@ def _write_crash_record(exc_type, exc_value, exc_tb, source="main",
     path = _get_crash_log_path(config_manager)
     try:
         tb_lines = traceback.format_exception(exc_type, exc_value, exc_tb)
+        details = f"Exception: {exc_type.__name__}: {exc_value}\nPython: {sys.version}\n{''.join(tb_lines)}"
+        if config_manager is not None:
+            for section in ("llm", "llm_search", "llm_search_fallback", "embedding"):
+                key = config_manager.get(section, "api_key", "")
+                if key:
+                    details = details.replace(key, "***")
         with open(path, "a", encoding="utf-8") as f:
             f.write(f"{'='*60}\n")
             f.write(f"Time: {datetime.datetime.now().isoformat()}\n")
             f.write(f"Source: {source}\n")
-            f.write(f"Exception: {exc_type.__name__}: {exc_value}\n")
-            f.write(f"Python: {sys.version}\n")
-            f.write("".join(tb_lines))
+            f.write(_redact_sensitive_text(details))
             f.write("\n")
         return path
     except Exception:

@@ -13,13 +13,15 @@ from unittest.mock import patch
 
 from src.esp_xml_processor import ESPXMLProcessor
 from src.safe_xml import (
+    MAX_XML_BYTES,
     StaleNodeError,
     UnsafeXMLDeclarationError,
     build_document_payload,
     capture_xml_layout,
+    etree,
     parse_xml_file,
 )
-from src.xml_content import IllegalXMLCharacterError
+from src.xml_content import IllegalXMLCharacterError, _parse_fragment
 from src.xml_processor import XMLProcessor
 
 
@@ -180,6 +182,8 @@ class XMLByteFidelityTests(_TempFixtureTestCase):
         self.assertTrue(data.endswith(b"\r\n"))
         # fallback must not keep a cp1252-only byte sequence for the quote
         self.assertIn(b"\xe2\x80\x99", data)
+        self.assertEqual("utf-8", processor.layout.encoding)
+        self.assertEqual(hashlib.sha256(data).hexdigest(), processor.original_sha256)
         self.assertTrue(processor.last_save_warnings)  # X-01 回退需返回warning
         self.assertTrue(any("UTF-8" in message for message in processor.last_save_warnings))
 
@@ -272,6 +276,73 @@ class ESPXMLByteFidelityTests(_TempFixtureTestCase):
         self.assertTrue(processor.update_dest(fresh, "新译", overwrite=True))
         self.assertTrue(processor.save_file())
         self.assertIn("新译".encode("utf-8"), path.read_bytes())
+
+
+class XMLParsedTreeReuseTests(_TempFixtureTestCase):
+    def _cases(self):
+        return (
+            (XMLProcessor, "reused.xml", _document_bytes()),
+            (ESPXMLProcessor, "reused_esp.xml", _esp_document_bytes()),
+        )
+
+    def test_loaded_document_reuses_the_safe_tree_and_records_the_hash(self):
+        for processor_type, filename, raw in self._cases():
+            with self.subTest(processor=processor_type.__name__):
+                path = self._write_bytes(filename, raw)
+                tree = parse_xml_file(path)
+                with patch("src.safe_xml.etree.parse") as parse:
+                    processor = processor_type()
+                    self.assertTrue(processor.load_file(path, parsed_tree=tree))
+                    parse.assert_not_called()
+                self.assertIs(tree, processor.tree)
+                self.assertEqual("Hello", next(processor.get_strings())[2])
+                self.assertEqual(hashlib.sha256(raw).hexdigest(), processor.original_sha256)
+                self.assertTrue(processor.save_file())
+                self.assertEqual(raw, path.read_bytes())
+
+    def test_tree_reuse_rejects_same_size_external_change_during_loading(self):
+        for processor_type, filename, raw in self._cases():
+            with self.subTest(processor=processor_type.__name__):
+                path = self._write_bytes(filename, raw)
+                tree = parse_xml_file(path)
+                path.write_bytes(raw.replace(b"Hello", b"Other"))
+                processor = processor_type()
+                self.assertFalse(processor.load_file(path, parsed_tree=tree))
+                self.assertIn("发生变化", processor.last_load_error)
+                self.assertIsNone(processor.tree)
+                self.assertEqual("", processor.original_sha256)
+
+    def test_rejects_reuse_of_trees_not_produced_by_safe_parser(self):
+        raw = _document_bytes()
+        path = self._write_bytes("unverified.xml", raw)
+        tree = etree.fromstring(raw).getroottree()
+        processor = XMLProcessor()
+        self.assertFalse(processor.load_file(path, parsed_tree=tree))
+        self.assertIn("安全 XML 解析器", processor.last_load_error)
+        declared_tree = etree.fromstring(b"<!DOCTYPE Root><Root/>").getroottree()
+        self.assertFalse(processor.load_file(path, parsed_tree=declared_tree))
+        self.assertIn("DOCTYPE", processor.last_load_error)
+
+    def test_parser_and_gui_share_the_public_xml_size_cap(self):
+        self.assertEqual(50 * 1024 * 1024, MAX_XML_BYTES)
+        raw = _document_bytes()
+        path = self._write_bytes("size.xml", raw)
+        with patch("src.safe_xml.MAX_XML_BYTES", len(raw)):
+            self.assertTrue(XMLProcessor().load_file(path))
+        with patch("src.safe_xml.MAX_XML_BYTES", len(raw) - 1):
+            with self.assertRaisesRegex(ValueError, "too large"):
+                parse_xml_file(path)
+
+    def test_fragment_uses_hardened_parser_with_parent_namespace(self):
+        from src.safe_xml import _build_parser
+
+        with patch("src.xml_content._build_parser", wraps=_build_parser) as build_parser:
+            node = _parse_fragment("<p:b><![CDATA[text]]></p:b>", etree, {"p": "urn:test"})
+        self.assertEqual("{urn:test}b", node.tag)
+        self.assertIn(b"<![CDATA[text]]>", etree.tostring(node))
+        self.assertEqual(2, build_parser.call_count)
+        with self.assertRaises(UnsafeXMLDeclarationError):
+            _parse_fragment("<!DOCTYPE b><b/>", etree)
 
 
 class XMLCDataConsistencyTests(_TempFixtureTestCase):
@@ -426,8 +497,10 @@ class XMLPrecheckChunkedScanTests(_TempFixtureTestCase):
         path = self._write_bytes("split-doctype.xml", raw)
         processor = XMLProcessor()
 
-        with patch("src.safe_xml._PRE_SCAN_CHUNK_BYTES", 7):
+        with patch("src.safe_xml._PRE_SCAN_CHUNK_BYTES", 7), patch("src.safe_xml.etree.parse") as parse:
             self.assertFalse(processor.load_file(str(path)))
+            parse.assert_not_called()
+        self.assertIn("DOCTYPE", processor.last_load_error)
 
 
 class XMLStaleNodeTests(_TempFixtureTestCase):

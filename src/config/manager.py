@@ -9,6 +9,7 @@ from typing import Any, Optional
 from src.logging_helper import emit as log_emit
 from src.config.schema import (
     AppConfig, validate_config, config_to_dataclass, dataclass_to_dict,
+    FIXED_TARGET_LANGUAGE,
 )
 
 
@@ -110,6 +111,16 @@ class ConfigManager:
                 rag_section["min_vector_score"] = rag_section["ai_candidate_min_vector_score"]
                 changed = True
                 migrated.append("rag.ai_candidate_min_vector_score -> rag.min_vector_score")
+        general_section = self.config.get("general")
+        if isinstance(general_section, dict):
+            # The system prompts are written for Simplified Chinese output, so
+            # the target language is fixed; older configs may still carry a
+            # value picked from the removed GUI selector.
+            current_target = general_section.get("target_language")
+            if "target_language" in general_section and current_target != FIXED_TARGET_LANGUAGE:
+                general_section["target_language"] = FIXED_TARGET_LANGUAGE
+                changed = True
+                migrated.append("general.target_language -> zh")
         if migrated:
             log_emit(
                 None,

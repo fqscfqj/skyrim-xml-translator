@@ -459,6 +459,72 @@ class PromptBuilderStyleProfileTests(unittest.TestCase):
                         self.assertTrue(batch_system.startswith(single_system + "\n\n"))
                         self.assertTrue(batch_system.splitlines()[-1].startswith("批量输出锚点"))
 
+    def test_batch_returns_only_rendered_ids_and_ignores_omitted_styles(self):
+        builder = PromptBuilder(_DummyPromptManager(), _DummyConfig({
+            ("rag", "batch_prompt_max_chars"): 2000,
+        }))
+        book_context = {"record_type": "BOOK", "field_type": "TEXT"}
+        items = [
+            {"id": "7", "text": "A book paragraph. " * 40, "context_hint": book_context},
+            {"id": 32, "text": "Another paragraph. " * 40, "context_hint": book_context},
+            {"id": 99, "text": "This dialogue is not sent. " * 40, "context_hint": {"record_type": "DIAL"}},
+        ]
+        system, user, sent = builder.build_batch(items, return_included_ids=True)
+        self.assertEqual([7, 32], sent)
+        self.assertEqual(["[7]", "[32]"], [line for line in user.splitlines() if line.startswith("[")])
+        self.assertLessEqual(len(user), 2000)
+        self.assertIn("书籍规则", system)
+        self.assertNotIn("对话规则", system + user)
+        self.assertEqual((system, user), builder.build_batch(items))
+
+    def test_batch_sends_a_first_oversize_entry_intact_and_alone(self):
+        builder = PromptBuilder(PromptManager(), _DummyConfig({
+            ("rag", "batch_prompt_max_chars"): 2000,
+        }))
+        text = "A complete oversize source. " * 100
+        _, user, sent = builder.build_batch(
+            [{"id": 15, "text": text}, {"id": 6, "text": "Not sent"}],
+            return_included_ids=True,
+        )
+        self.assertEqual([15], sent)
+        self.assertIn(text, user)
+        self.assertNotIn("[6]", user)
+        self.assertEqual([], builder.build_batch([], return_included_ids=True)[2])
+
+    def test_long_book_edid_changes_prompt_only_when_it_changes_style(self):
+        builder = PromptBuilder(PromptManager(), _DummyConfig())
+        source = "I returned to Whiterun and recorded the events of the day. " * 3
+        base = {"record_type": "BOOK", "field_type": "TEXT", "file_type": "esp_xml"}
+        diary = {**base, "edid": "BookDiary", "entry_id": "001"}
+        letter = {**base, "edid": "BookLetter", "entry_id": "002"}
+        history = {**base, "edid": "BookHistory", "entry_id": "003"}
+
+        def prompt(context):
+            return builder.build(source, {}, context_hint=context)
+
+        def fingerprint(context):
+            return builder.context_fingerprint_data(context, source)
+
+        self.assertEqual(prompt(diary), prompt(letter))
+        self.assertEqual(fingerprint(diary), fingerprint(letter))
+        self.assertNotEqual(prompt(diary), prompt(history))
+        self.assertNotEqual(fingerprint(diary), fingerprint(history))
+        self.assertNotIn("edid", fingerprint(diary))
+
+    def test_long_mcm_text_keeps_id_inferred_control_context(self):
+        builder = PromptBuilder(PromptManager(), _DummyConfig())
+        source = "Change this setting before exiting the menu to apply the new value."
+        tooltip = {"file_type": "mcm", "entry_id": "$MENU_TT_VALUE"}
+        title = {"file_type": "mcm", "entry_id": "$MENU_HEADER"}
+        self.assertNotEqual(
+            builder.build(source, {}, mcm_ui_mode=True, context_hint=tooltip),
+            builder.build(source, {}, mcm_ui_mode=True, context_hint=title),
+        )
+        self.assertNotEqual(
+            builder.context_fingerprint_data(tooltip, source),
+            builder.context_fingerprint_data(title, source),
+        )
+
     def test_batch_prompt_keeps_item_style_rules_scoped_to_each_item(self):
         builder = PromptBuilder(_DummyPromptManager(), _DummyConfig())
 

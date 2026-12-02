@@ -3,11 +3,9 @@
 import glob
 import json
 import codecs
-import datetime
 import hashlib
 import os
 import re
-import shutil
 import threading
 import time
 import unicodedata
@@ -106,7 +104,6 @@ class GlossaryManager:
         # Keyed by normalized term; v1 is store-only (retrieval ignores it).
         self.rich_meta: Dict[str, Dict[str, Any]] = {}
         self._rich_refcount: Dict[str, int] = {}
-        self._last_backup_path: Optional[str] = None
         self._glossary_corrupt = False
         self._sidecar_corrupt = False
         # G-01: structured corruption report the GUI can surface instead of
@@ -337,24 +334,11 @@ class GlossaryManager:
         if last_error is not None:  # pragma:noreachable - defensive
             raise last_error
 
-    def _atomic_write_json(self, path: str, payload: Any) -> Optional[str]:
-        """Write JSON atomically (unique tmp + fsync + replace). Returns backup path."""
+    def _atomic_write_json(self, path: str, payload: Any) -> None:
+        """Write JSON atomically (unique tmp + fsync + replace)."""
         parent = os.path.dirname(path)
         if parent:
             os.makedirs(parent, exist_ok=True)
-        backup_path: Optional[str] = None
-        if os.path.exists(path):
-            stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-            backup_path = f"{path}.bak.{stamp}"
-            try:
-                shutil.copy2(path, backup_path)
-                self._last_backup_path = backup_path
-                self._prune_backups(path, keep=5)
-            except Exception as exc:
-                log_emit(None, self.config, "WARNING",
-                         f"Failed to backup {path}: {exc}", exc=exc,
-                         module="glossary_manager", func="_atomic_write_json")
-                backup_path = None
         # Unique tmp name per write: a pid-only suffix made concurrent writers
         # overwrite/delete each other's tmp file (P0-09).
         tmp_path = f"{path}.tmp.{os.getpid()}.{uuid.uuid4().hex}"
@@ -373,27 +357,21 @@ class GlossaryManager:
                     os.remove(tmp_path)
                 except OSError:
                     pass
-        return backup_path
 
-    def _prune_backups(self, path: str, keep: int = 5) -> None:
-        try:
-            for pattern in (f"{path}.bak.*", f"{path}.corrupt.*"):
-                candidates = sorted(glob.glob(pattern))
-                if len(candidates) > keep:
-                    for stale in candidates[:len(candidates) - keep]:
-                        try:
-                            os.remove(stale)
-                        except OSError:
-                            pass
-        except Exception:
-            pass
+    def _prune_quarantined_files(self, path: str, keep: int = 5) -> None:
+        candidates = sorted(glob.glob(f"{glob.escape(path)}.corrupt.*"))
+        for stale in candidates[:max(0, len(candidates) - keep)]:
+            try:
+                os.remove(stale)
+            except OSError:
+                pass
 
     def _quarantine_corrupt_file(self, path: str, exc: Exception) -> Optional[str]:
         try:
             stamp = time.strftime("%Y%m%d-%H%M%S") + f"-{os.getpid()}"
             corrupt_path = f"{path}.corrupt.{stamp}"
             os.replace(path, corrupt_path)
-            self._prune_backups(path, keep=5)
+            self._prune_quarantined_files(path)
             return corrupt_path
         except Exception:
             return None
@@ -561,7 +539,8 @@ class GlossaryManager:
             return len(stale)
 
     def last_backup_path(self) -> Optional[str]:
-        return self._last_backup_path
+        """Compatibility accessor; saves no longer create backups."""
+        return None
 
     @staticmethod
     def _glossary_encoding_candidates(raw: bytes) -> list[str]:
@@ -656,7 +635,7 @@ class GlossaryManager:
             self.rebuild_lookup()
 
     def save(self) -> None:
-        """Save glossary to disk (atomic + timestamped backup)."""
+        """Save glossary to disk atomically."""
         with _GLOSSARY_WRITE_LOCK:
             self._atomic_write_json(self.glossary_path, self.glossary)
 

@@ -9,7 +9,7 @@ from .glossary_manager import GlossaryManager
 from .vector_store import VectorStore, VectorIndexBuildResult, VectorIndexStatus
 from .keyword_extractor import KeywordExtractor
 from .search import RAGSearcher
-from src.cache.lru_cache import LRUCache
+from src.cache.lru_cache import LRUCache, cache_persist_path
 from src.cache.embedding_cache import EmbeddingCache
 from src.prompt.prompt_manager import PromptManager
 
@@ -79,8 +79,12 @@ class RAGEngine:
             raise ValueError(f"cache_ttl_hours must be >= 0, got {raw_ttl!r}")
         cache_ttl_seconds = raw_ttl * 3600.0 if raw_ttl > 0 else 0.0
 
-        self._keyword_cache = LRUCache(max_size=max(1000, self._coerce_positive_int(kw_cache_size, 50000) // 10),
-                                       ttl_seconds=cache_ttl_seconds)
+        self._keyword_cache = LRUCache(
+            max_size=max(1000, self._coerce_positive_int(kw_cache_size, 50000) // 10),
+            ttl_seconds=cache_ttl_seconds,
+            persist_path=cache_persist_path(self.config, KeywordExtractor.CACHE_FILENAME),
+            autosave_every=200, autosave_interval=30.0,
+        )
         # R-39: persist embeddings under a fingerprint-namespaced npz so a
         # restart does not re-pay every embedding call, and a model/dimension
         # change cannot mix incompatible vectors.
@@ -452,6 +456,17 @@ class RAGEngine:
             text,
             log_callback=log_callback,
             return_debug=return_debug,
+        )
+
+    def save_keyword_cache(self) -> None:
+        self._keyword_cache.save_to_disk()
+
+    def search_local_terms(self, query_list, threshold=0.8, log_callback=None,
+                           return_debug=False, source_text=None):
+        """Search the glossary with deterministic/lexical recall only."""
+        return self._searcher.search(
+            query_list, source_text=source_text, threshold=threshold,
+            return_debug=return_debug, log_callback=log_callback, local_only=True,
         )
 
     def search_terms(self, query_list, threshold=0.8, log_callback=None,

@@ -10,6 +10,19 @@ from src.cache.lru_cache import LRUCache
 
 
 class LRUCachePersistenceTests(unittest.TestCase):
+    def test_autosave_checks_write_count_and_elapsed_time(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "cache.json"
+            with patch("src.cache.lru_cache.time.monotonic", return_value=100.0) as clock:
+                cache = LRUCache(persist_path=str(path), autosave_every=2, autosave_interval=30)
+                cache.put("first", "one")
+                self.assertFalse(path.exists())
+                cache.put("second", "two")
+                self.assertEqual("two", LRUCache(persist_path=str(path)).get("second"))
+                clock.return_value = 131.0
+                cache.put("third", "three")
+                self.assertEqual("three", LRUCache(persist_path=str(path)).get("third"))
+
     def test_save_serialization_does_not_hold_cache_lock(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             cache = LRUCache(

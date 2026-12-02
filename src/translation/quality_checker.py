@@ -1091,12 +1091,10 @@ class QualityChecker:
             translation: str,
             matched_terms: Optional[dict] = None,
             target_lang: str = "zh") -> Optional[QualityIssue]:
-        """Reject fluent-looking output that drops every grounded glossary anchor.
+        """Warn when no grounded glossary translation survives in the output.
 
-        This catches a provider returning an unrelated cached/generated sentence
-        while still satisfying script and format checks.  The gate only applies
-        when multiple source terms were grounded and requires one complete
-        multi-character CJK glossary translation to survive in the output.
+        Missing anchors can signal an unrelated response, but can also reflect
+        valid paraphrases or shortened names. This is not a retry gate.
         """
         if self._target_script(target_lang) != "cjk":
             return None
@@ -1111,8 +1109,8 @@ class QualityChecker:
                 continue
             # A single common UI/action word is often polysemous in prose.  For
             # example, ``Back home`` means ``回到家`` rather than the UI label
-            # ``后退``.  Such an inline hit is useful prompt context but must not
-            # become a mandatory output anchor; standalone labels remain strict.
+            # ``后退``. Such inline hits are not reliable output anchors;
+            # standalone labels still participate in the warning.
             if self._is_ambiguous_inline_glossary_term(str(term), source_text):
                 continue
             expected_text = self._visible_text(str(expected)).strip()
@@ -1138,7 +1136,7 @@ class QualityChecker:
             return None
         return QualityIssue(
             issue_type=QualityIssueType.UNTRANSLATED,
-            severity="error",
+            severity="warning",
             details=f"Translation contains none of the grounded glossary anchors: {anchors[:6]}",
             rule_id="glossary_anchor_coverage",
             fragments=anchors[:6],
@@ -1150,18 +1148,15 @@ class QualityChecker:
 
         Glossary entries are often recorded for the base concept (``Nord`` ->
         ``诺德人``), while the source uses a modifier such as ``woman`` and a
-        faithful translation emits ``诺德女人``.  For CJK-only anchors with at
-        least three characters, permit at most two inserted Han characters
-        between the original characters.  This covers short attributive or
-        gender modifiers without treating a partial anchor as present.  Any
-        Latin, numeric, or punctuation-bearing anchor remains exact-match
-        only, so identifiers and mixed glossary values keep their strict gate.
+        faithful translation emits ``诺德女人``. For short CJK-only names,
+        permit at most two inserted Han characters between original characters.
+        Prefer exact matching for long memories or mixed-script/numbered names.
         """
         if not anchor or not translation:
             return False
         if anchor in translation:
             return True
-        if len(anchor) < 3 or not all("\u3400" <= char <= "\u9fff" for char in anchor):
+        if not 3 <= len(anchor) <= 8 or not all("\u3400" <= char <= "\u9fff" for char in anchor):
             return False
 
         pattern = "[\\u3400-\\u9fff]{0,2}".join(re.escape(char) for char in anchor)
@@ -1170,6 +1165,25 @@ class QualityChecker:
     # --- R-30: rich glossary metadata consumption ---
 
     _FORBIDDEN_KEYS = ("forbidden", "forbidden_translations", "banned")
+    _FORBIDDEN_LATIN_WORD_CHARS = r"[A-Za-z\u00c0-\u024f\u0300-\u036f\u1e00-\u1eff\d_]"
+    _FORBIDDEN_HAN_CHARS = r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U000323af]"
+
+    @classmethod
+    def _forbidden_variant_present(cls, variant: str, translation_folded: str) -> bool:
+        term = variant.casefold()
+        pattern = re.escape(term)
+        if re.fullmatch(cls._FORBIDDEN_HAN_CHARS, term):
+            # A lone Han character is not evidence when it belongs to a
+            # longer word. Multi-character banned names still match prose.
+            neighbours = cls._FORBIDDEN_HAN_CHARS
+            pattern = rf"(?<!{neighbours}){pattern}(?!{neighbours})"
+        elif cls._LATIN_SCRIPT_RE.search(term):
+            neighbours = cls._FORBIDDEN_LATIN_WORD_CHARS
+            if re.fullmatch(neighbours, term[0]):
+                pattern = rf"(?<!{neighbours}){pattern}"
+            if re.fullmatch(neighbours, term[-1]):
+                pattern = rf"{pattern}(?!{neighbours})"
+        return re.search(pattern, translation_folded) is not None
 
     def _check_forbidden_terms(
             self,
@@ -1202,7 +1216,7 @@ class QualityChecker:
                 banned = str(value or "").strip()
                 if not banned:
                     continue
-                if banned.casefold() in translation_folded and banned not in found:
+                if banned not in found and self._forbidden_variant_present(banned, translation_folded):
                     found.append(banned)
         if not found:
             return None

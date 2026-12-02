@@ -167,7 +167,10 @@ class RAGSearcher:
         if not source_text:
             return results
         whole_source_term = self._lookup_surface_term(str(source_text).strip())
-        if (whole_source_term and has_sentence_punctuation(whole_source_term)
+        # Full-entry translation memory is not subject to the scanner's term
+        # length limit, even when an exported document omits punctuation.
+        if (whole_source_term
+                and (len(whole_source_term) >= 100 or has_sentence_punctuation(whole_source_term))
                 and not self._translation_issue(whole_source_term)
                 and not self._is_low_signal_term(whole_source_term)):
             limit = short_limit if self._is_short_term_candidate(whole_source_term, short_term_max_chars) else long_limit
@@ -1242,7 +1245,8 @@ class RAGSearcher:
     def search(self, keywords: list[str], source_text: Optional[str] = None,
                threshold: float = 0.8, top_k: int = 3,
                return_debug: bool = False,
-               log_callback: Optional[Callable] = None) -> dict[str, str] | tuple[dict[str, str], list[Dict[str, Any]]]:
+               log_callback: Optional[Callable] = None, *,
+               local_only: bool = False) -> dict[str, str] | tuple[dict[str, str], list[Dict[str, Any]]]:
         """Orchestrate recall across all queries, then rank and merge globally.
 
         Recall for every keyword is collected first.  Short/long bucket quotas
@@ -1263,7 +1267,8 @@ class RAGSearcher:
             deduped_keywords.append(keyword_text)
         keywords = deduped_keywords
 
-        vector_ready = self.vector_store.vectors is not None and len(self.vector_store.terms) > 0
+        vector_ready = (not local_only and self.vector_store.vectors is not None
+                        and len(self.vector_store.terms) > 0)
         if not vector_ready and not self.glossary_manager._glossary_lookup:
             log_emit(log_callback, self.config, "DEBUG",
                      "[RAG] Vector index not ready, skipping search",
@@ -1272,8 +1277,8 @@ class RAGSearcher:
                 return {}, []
             return {}
 
-        # Log fingerprint mismatch details at DEBUG level (complements engine-level WARNING)
-        if not vector_ready:
+        # Log fingerprint mismatch only when vector search was requested.
+        if not vector_ready and not local_only:
             try:
                 status = self.vector_store.get_index_status()
                 if status.is_stale and status.reason == "fingerprint_mismatch":
@@ -1291,7 +1296,7 @@ class RAGSearcher:
 
         try:
             log_emit(log_callback, self.config, "DEBUG",
-                     f"[RAG] Starting vector search for {len(keywords)} keywords: {keywords}",
+                     f"[RAG] Starting {'vector' if vector_ready else 'local'} search for {len(keywords)} keywords: {keywords}",
                      module="rag_search", func="search",
                      extra={"query_list_len": len(keywords)})
         except Exception:

@@ -2,10 +2,12 @@
 
 import json
 import os
+import shutil
 import tempfile
 import threading
 import time
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
@@ -224,9 +226,17 @@ class StaleIndexSafetyTests(_IndexFixture):
 
 
 class RebuildSafetyTests(_IndexFixture):
-    """P0-08: backup, partial-build marker, stop/failure rollback."""
+    """P0-08: temporary rollback, partial-build marker, stop/failure recovery."""
 
-    def test_full_rebuild_backs_up_old_index_and_marks_complete(self):
+    def index_files(self):
+        return {path.name: path.read_bytes() for path in Path(self.dir).iterdir()}
+
+    def assert_only_live_index_files(self):
+        self.assertCountEqual(os.listdir(self.dir), [
+            os.path.basename(path) for path in (self.vector_path, self.terms_path, self.meta_path)
+        ])
+
+    def test_full_rebuild_marks_complete_without_leaving_backups_or_rollback_files(self):
         store, _terms = self.load_store(count=2, dim=2)
         # Old index is ready before the rebuild.
         self.assertFalse(store.get_index_status().is_stale)
@@ -240,9 +250,7 @@ class RebuildSafetyTests(_IndexFixture):
 
         self.assertTrue(result.completed)
         self.assertEqual(set(store.terms), {"New A", "New B", "New C"})
-        self.assertTrue(os.path.exists(f"{self.vector_path}.bak"))
-        self.assertTrue(os.path.exists(f"{self.terms_path}.bak"))
-        self.assertTrue(os.path.exists(f"{self.meta_path}.bak"))
+        self.assert_only_live_index_files()
         with open(self.meta_path, "r", encoding="utf-8") as handle:
             metadata = json.load(handle)
         self.assertIs(metadata["complete"], True)
@@ -251,6 +259,8 @@ class RebuildSafetyTests(_IndexFixture):
 
     def test_failed_full_rebuild_restores_previous_index(self):
         store, old_terms = self.load_store(count=2, dim=2)
+        Path(f"{self.terms_path}.bak").write_bytes(b"historical terms")
+        original = self.index_files()
 
         def _failing_embed(_term):
             raise RuntimeError("network down")
@@ -264,8 +274,7 @@ class RebuildSafetyTests(_IndexFixture):
 
         self.assertFalse(result.completed)
         self.assertEqual(store.terms, old_terms)
-        with open(self.terms_path, "r", encoding="utf-8") as handle:
-            self.assertEqual(json.load(handle), old_terms)
+        self.assertEqual(self.index_files(), original)
         reloaded = self.make_store()
         self.assertEqual(reloaded.terms, old_terms)
         np.testing.assert_allclose(np.asarray(reloaded.vectors).shape, (2, 2))
@@ -273,20 +282,64 @@ class RebuildSafetyTests(_IndexFixture):
         with open(self.meta_path, "r", encoding="utf-8") as handle:
             self.assertIs(json.load(handle)["complete"], True)
 
-    def test_embedding_exception_rolls_back_and_reraises(self):
+    def test_checkpoint_exception_rolls_back_and_reraises(self):
         store, old_terms = self.load_store(count=2, dim=2)
+        original = self.index_files()
 
         with patch.object(store, "save_index_state", side_effect=RuntimeError("disk full")):
-            with self.assertRaises(RuntimeError):
-                store.build_index(
-                    glossary_keys=["New A"],
-                    embed_fn=_make_embed_fn(2),
-                    num_threads=1,
-                    force_full=True,
-                )
+            with self.assertRaisesRegex(RuntimeError, "disk full"):
+                store.build_index(["New A"], _make_embed_fn(2), force_full=True)
         self.assertEqual(store.terms, old_terms)
-        with open(self.terms_path, "r", encoding="utf-8") as handle:
-            self.assertEqual(json.load(handle), old_terms)
+        self.assertEqual(self.index_files(), original)
+
+    def test_copy_failure_refuses_rebuild_before_touching_live_index(self):
+        store, old_terms = self.load_store(count=2, dim=2)
+        original = self.index_files()
+        real_copy = shutil.copyfile
+
+        def _fail_second_copy(source, destination):
+            if source == self.terms_path:
+                Path(destination).write_bytes(b"incomplete temporary file")
+                raise OSError("disk full copying index")
+            return real_copy(source, destination)
+
+        with patch("src.rag.vector_store.shutil.copyfile", side_effect=_fail_second_copy):
+            with patch.object(store, "clear_index") as clear_index:
+                with self.assertRaisesRegex(OSError, "disk full copying index"):
+                    store.build_index(["New A"], _make_embed_fn(2), force_full=True)
+                clear_index.assert_not_called()
+
+        self.assertFalse(store._rebuild_active)
+        self.assertFalse(store.get_index_status().is_stale)
+        self.assertEqual(store.terms, old_terms)
+        self.assertEqual(self.index_files(), original)
+
+    def test_final_metadata_write_failure_restores_checkpointed_index(self):
+        store, old_terms = self.load_store(count=2, dim=2)
+        original = self.index_files()
+        save_metadata = store._save_index_metadata
+
+        def _fail_commit(**kwargs):
+            if kwargs.get("complete") is True:
+                raise OSError("cannot commit metadata")
+            return save_metadata(**kwargs)
+
+        with patch.object(store, "_save_index_metadata", side_effect=_fail_commit):
+            with self.assertRaisesRegex(OSError, "cannot commit metadata"):
+                store.build_index(["New A"], _make_embed_fn(2), force_full=True)
+
+        self.assertFalse(store._rebuild_active)
+        self.assertEqual(store.terms, old_terms)
+        self.assertEqual(self.index_files(), original)
+
+    def test_empty_rebuild_clears_index_and_removes_rollback_files(self):
+        store, _old_terms = self.load_store(count=2, dim=2)
+
+        result = store.build_index([], _make_embed_fn(2), force_full=True)
+
+        self.assertTrue(result.completed)
+        self.assertEqual(store.terms, [])
+        self.assertEqual(self.index_files(), {})
 
     def test_partial_success_leaves_complete_false_and_partial_status(self):
         store, _old = self.load_store(count=2, dim=2)
@@ -309,6 +362,7 @@ class RebuildSafetyTests(_IndexFixture):
         self.assertEqual(result.successful_terms, 2)
         self.assertEqual(result.failed_terms, 1)
         self.assertEqual(store.terms, ["Good A", "Good B"])
+        self.assert_only_live_index_files()
         with open(self.meta_path, "r", encoding="utf-8") as handle:
             metadata = json.load(handle)
         self.assertIs(metadata["complete"], False)
@@ -336,6 +390,7 @@ class RebuildSafetyTests(_IndexFixture):
 
     def test_stop_mid_build_keeps_old_index_and_never_marks_complete(self):
         store, old_terms = self.load_store(count=2, dim=2)
+        original = self.index_files()
         state = {"embedded": 0}
 
         def _embed(term):
@@ -354,10 +409,23 @@ class RebuildSafetyTests(_IndexFixture):
 
         self.assertFalse(result.completed)
         self.assertEqual(store.terms, old_terms)
-        with open(self.terms_path, "r", encoding="utf-8") as handle:
-            self.assertEqual(json.load(handle), old_terms)
-        with open(self.meta_path, "r", encoding="utf-8") as handle:
-            self.assertIs(json.load(handle)["complete"], True)
+        self.assertEqual(self.index_files(), original)
+
+    def test_stop_after_last_checkpoint_still_restores_old_index(self):
+        store, old_terms = self.load_store(count=2, dim=2)
+        # A legacy index may not have metadata; rollback must remove the new one.
+        os.remove(self.meta_path)
+        original = self.index_files()
+
+        result = store.build_index(
+            ["New A"], _make_embed_fn(2), force_full=True,
+            should_stop=lambda: os.path.exists(self.vector_path),
+        )
+
+        self.assertFalse(result.completed)
+        self.assertEqual(result.successful_terms, 1)
+        self.assertEqual(store.terms, old_terms)
+        self.assertEqual(self.index_files(), original)
 
     def test_add_vectors_batch_from_empty_completes(self):
         store = self.make_store()

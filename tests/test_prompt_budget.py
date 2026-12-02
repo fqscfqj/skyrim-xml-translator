@@ -15,6 +15,44 @@ class PromptBudgetTests(unittest.TestCase):
     def setUp(self):
         self.prompts = PromptManager()
 
+    def test_translator_sends_every_batch_item_across_budget_splits(self):
+        import json
+        import re
+        from collections import Counter
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from src.translation.translator import Translator
+
+        class Config(_Config):
+            def get(self, section, key, default=None):
+                return 2000 if (section, key) == ("rag", "batch_prompt_max_chars") else default
+
+        seen = []
+        translations = ["铁剑", "长弓", "战斧"]
+
+        def complete(messages, **kwargs):
+            ids = [int(value) for value in re.findall(r"^\[(\d+)\]$", messages[-1]["content"], re.M)]
+            self.assertTrue(ids, "budget overflow fell back to a single-item request")
+            seen.append(ids)
+            return json.dumps({"translations": [
+                {"id": index, "translation": translations[index]} for index in ids
+            ]})
+
+        translator = Translator(SimpleNamespace(chat_completion=complete), SimpleNamespace(config=Config()))
+        counters = Counter()
+
+        def count(name, amount=1):
+            counters[name] += amount
+
+        with patch.object(translator._prompt_builder, "build_glossary_context", return_value="术语" * 600) as build, \
+                patch.object(translator, "_increment_runtime_counter", side_effect=count):
+            actual = translator.translate_batch_texts(["Iron sword", "Long bow", "War axe"], use_rag=False)
+        self.assertEqual(actual, translations)
+        self.assertEqual(seen, [[0], [1], [2]])
+        self.assertEqual(build.call_count, 3)
+        self.assertEqual(counters["batch_items_attempted"], 3)
+        self.assertEqual(counters["batch_fallback_items"], 0)
+
     def test_system_prompts_stay_within_small_model_budget(self):
         limits = {"default": 1200, "nsfw": 1400}
         for style, limit in limits.items():

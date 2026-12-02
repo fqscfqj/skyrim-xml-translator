@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import re
 from typing import Any, Iterator
+from xml.sax.saxutils import quoteattr
+
+from src.safe_xml import _assert_no_doctype, _build_parser
 
 _MAX_XML_FRAGMENT_LEN = 200_000  # 单fragment长度限制防DoS
 _TAG_TOKEN_RE = re.compile(
@@ -299,29 +302,22 @@ def _serialize_element(element: Any, etree_module: Any) -> str:
 
 
 def _parse_fragment(fragment: str, etree_module: Any, nsmap: Any = None) -> Any:
-    try:  # 首选直接解析
-        return etree_module.fromstring(fragment)
-    except TypeError:
-        return etree_module.fromstring(fragment.encode("utf-8"))
-    except Exception:
-        if not nsmap:  # 无nsmap直接抛给单次校验判否
+    def parse(text: str) -> Any:
+        node = etree_module.fromstring(text.encode("utf-8"), parser=_build_parser())
+        _assert_no_doctype(node.getroottree())
+        return node
+
+    try:
+        return parse(fragment)
+    except etree_module.XMLSyntaxError:
+        if not nsmap:
             raise
-        decls = []  # 继承父nsmap后重试，解未绑定前缀
-        try:
-            for prefix, uri in dict(nsmap).items():
-                if not uri:
-                    continue
-                if prefix:
-                    decls.append(f'xmlns:{prefix}="{uri}"')
-                else:
-                    decls.append(f'xmlns="{uri}"')
-        except Exception:
-            raise
-        wrapper = f"<_frag_wrapper {' '.join(decls)}>{fragment}</_frag_wrapper>"
-        try:
-            wrapped = etree_module.fromstring(wrapper.encode("utf-8"))
-        except TypeError:
-            wrapped = etree_module.fromstring(wrapper)
+        # 继承父节点的命名空间，重试未绑定前缀的片段。
+        decls = [
+            f"xmlns:{prefix}={quoteattr(uri)}" if prefix else f"xmlns={quoteattr(uri)}"
+            for prefix, uri in nsmap.items() if uri
+        ]
+        wrapped = parse(f"<_frag_wrapper {' '.join(decls)}>{fragment}</_frag_wrapper>")
         if len(wrapped) != 1:
             raise ValueError("invalid fragment with nsmap")
         return wrapped[0]
