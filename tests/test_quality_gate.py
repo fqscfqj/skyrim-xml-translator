@@ -19,6 +19,13 @@ class _DummyConfig:
 
 
 class CoverageGateTests(unittest.TestCase):
+    _SOURCE = (
+        "Marina asked me to meet her beside a weathered stone marker beyond the "
+        "southwestern entrance to the village. I do not know why she chose that "
+        "spot, but I suspect it has something to do with the missing letters."
+    )
+    _SIMPLIFIED_FIRST_SENTENCE = "玛丽娜约我在村子西南入口外的旧石碑旁见面。"
+
     def setUp(self):
         self.checker = QualityChecker()
 
@@ -43,6 +50,36 @@ class CoverageGateTests(unittest.TestCase):
         issues = self._errors(source, translation)
 
         self.assertFalse(any(i.rule_id == "coverage" for i in issues), issues)
+
+    def test_concise_chinese_translation_of_long_latin_source_is_accepted(self):
+        cases = (
+            ("zh", self._SIMPLIFIED_FIRST_SENTENCE
+             + "我不明白她为何选那里，但怀疑这事与失踪的信件有关。"),
+            ("zh-Hant", "瑪麗娜約我在村子西南入口外的舊石碑旁見面。"
+             "我不明白她為何選那裡，但懷疑這事與失蹤的信件有關。"),
+        )
+        self.assertGreaterEqual(len(self._SOURCE), 200)
+        for target_lang, translation in cases:
+            with self.subTest(target_lang=target_lang):
+                self.assertLess(len(translation) / len(self._SOURCE), 0.25)
+                self.assertEqual(self._errors(self._SOURCE, translation, target_lang), [])
+
+    def test_chinese_translation_missing_second_sentence_is_coverage_error(self):
+        issues = self._errors(self._SOURCE, self._SIMPLIFIED_FIRST_SENTENCE)
+        self.assertTrue(any(i.rule_id == "coverage" for i in issues), issues)
+
+    def test_standard_threshold_applies_outside_latin_to_chinese(self):
+        cases = (
+            (self._SOURCE, "Marina m'a demandé de venir près de la borne.", "fr"),
+            ("村子西南入口外有一块刻着村名的旧石碑。" * 12,
+             "村子西南门外有块古旧石碑，上面刻着村名，远道而来的访客常在此停留，顺便向村民打听前方的道路。", "zh"),
+        )
+        for source, translation, target_lang in cases:
+            with self.subTest(target_lang=target_lang):
+                self.assertGreaterEqual(len(source), 200)
+                self.assertGreaterEqual(len(translation) / len(source), 0.18)
+                issues = self._errors(source, translation, target_lang)
+                self.assertTrue(any(i.rule_id == "coverage" for i in issues), issues)
 
     def test_short_source_does_not_trigger_coverage(self):
         issues = self._errors("Hello there", "你好")

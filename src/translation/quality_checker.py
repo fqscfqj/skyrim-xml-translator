@@ -427,14 +427,23 @@ class QualityChecker:
                     fragments=self._latin_fragments(translation_visible),
                 )
 
-        # Q-01: a long source translated into a tiny fragment is truncated.
+        # Q-01: keep a floor for severely shortened output. Chinese can
+        # convey the same content with fewer characters than Latin text.
         coverage_issue = None
         if len(source_visible) >= 200:
-            ratio = len(translation_visible) / max(1, len(source_visible))
-            if ratio < 0.25:
+            min_coverage = 0.25
+            if (
+                (target_lang or "").strip().lower().startswith("zh")
+                and self._LATIN_SCRIPT_RE.search(source_visible)
+                and not self._ANY_CJK_RE.search(source_visible)
+                and self._CJK_CHAR_RE.search(translation_visible)
+            ):
+                min_coverage = 0.18
+            ratio = len(translation_visible) / len(source_visible)
+            if ratio < min_coverage:
                 coverage_issue = self._make_issue(
                     "error",
-                    f"coverage {ratio:.2f} < 0.25 "
+                    f"coverage {ratio:.2f} < {min_coverage:.2f} "
                     f"(src={len(source_visible)}, tgt={len(translation_visible)})",
                     "coverage",
                 )
