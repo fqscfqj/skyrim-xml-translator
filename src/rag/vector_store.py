@@ -2093,6 +2093,19 @@ class VectorStore:
                         embedding_fingerprint=current_fingerprint,
                         glossary_hash=glossary_hash,
                     )
+            elif (
+                stale_reason_before == "partial_build"
+                and len(self.terms) == expected_term_count
+                and self._index_metadata.get("complete") is False
+            ):
+                self._assert_vector_term_consistency()
+                self._save_index_metadata(
+                    embedding_fingerprint=current_fingerprint,
+                    glossary_hash=glossary_hash,
+                    complete=True,
+                    expected_term_count=expected_term_count,
+                )
+                self._refresh_index_status()
             return VectorIndexBuildResult(
                 mode=mode if not should_full_rebuild or glossary_keys else "skipped",
                 reason="no_terms" if not glossary_keys else "already_indexed",

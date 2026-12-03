@@ -388,6 +388,51 @@ class RebuildSafetyTests(_IndexFixture):
         self.assertIs(resumed_metadata["complete"], False)
         self.assertEqual(resumed_metadata["expected_term_count"], 3)
 
+    def test_resume_complete_partial_index_marks_it_ready_without_embedding(self):
+        store, terms = self.load_store(count=3, dim=2, complete=False, expected=3)
+
+        with patch.object(store, "_embed_batches_ordered_concurrent") as embed_batches:
+            result = store.build_index(
+                glossary_keys=terms,
+                embed_fn=_make_embed_fn(2),
+                num_threads=1,
+                force_full=False,
+            )
+
+        embed_batches.assert_not_called()
+        self.assertTrue(result.completed)
+        self.assertEqual(result.reason, "already_indexed")
+        self.assertEqual(result.final_term_count, 3)
+        self.assertFalse(store.get_index_status().is_stale)
+        with open(self.meta_path, "r", encoding="utf-8") as handle:
+            metadata = json.load(handle)
+        self.assertIs(metadata["complete"], True)
+        self.assertEqual(metadata["expected_term_count"], 3)
+
+        reloaded = self.make_store()
+        self.assertEqual(reloaded.get_index_status().reason, "ready")
+
+    def test_resume_incomplete_partial_index_keeps_partial_status(self):
+        store, terms = self.load_store(count=2, dim=2, complete=False, expected=3)
+        store.set_glossary_hash_provider(lambda: "keys-hash", lambda: "content-hash", lambda: 3)
+
+        def _fail_embed(term):
+            raise RuntimeError("embedding unavailable")
+
+        result = store.build_index(
+            glossary_keys=[*terms, "Missing"],
+            embed_fn=_fail_embed,
+            num_threads=1,
+            force_full=False,
+        )
+
+        self.assertFalse(result.completed)
+        self.assertEqual(store.get_index_status().reason, "partial_build")
+        with open(self.meta_path, "r", encoding="utf-8") as handle:
+            metadata = json.load(handle)
+        self.assertIs(metadata["complete"], False)
+        self.assertEqual(metadata["expected_term_count"], 3)
+
     def test_stop_mid_build_keeps_old_index_and_never_marks_complete(self):
         store, old_terms = self.load_store(count=2, dim=2)
         original = self.index_files()
