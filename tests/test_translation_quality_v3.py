@@ -133,14 +133,30 @@ class GlossaryAnchorRuntimeTests(unittest.TestCase):
         self.assertEqual(translation, result)
         self.assertEqual(1, translator.llm_client.calls)
 
-    def test_missing_anchor_warns_without_retrying_or_caching(self):
-        translator = self._translator("这是一座非常古老的城堡。")
+    def test_missing_anchor_retries_and_accepts_corrected_translation(self):
+        llm = _ScriptedLLM([
+            json.dumps({"translation": "这是一座非常古老的城堡。"}),
+            json.dumps({"translation": "阿里克'尔人在外面，我根本无法入眠。"}),
+        ])
+        terms = {"The Alik'r": "阿里克'尔", "Sleep": "睡觉"}
+        rag = _FakeRAG(_FakeConfig(), glossary=terms, terms=terms)
+        translator = _make_translator(llm, rag=rag)
         translation, debug = translator.translate_text(
             "The Alik'r are outside. I cannot sleep.", use_rag=True,
             max_retries=2, return_debug_info=True)
-        self.assertEqual("这是一座非常古老的城堡。", translation)
-        self.assertEqual("warning", debug["result_status"])
-        self.assertIn("阿里克'尔", debug["result_details"])
+        self.assertEqual("阿里克'尔人在外面，我根本无法入眠。", translation)
+        self.assertEqual("success", debug["result_status"])
+        self.assertEqual(2, translator.llm_client.calls)
+        self.assertEqual(2, len(debug["translation_attempts"]))
+        self.assertEqual("failed", debug["translation_attempts"][0]["result_status"])
+        self.assertEqual(1, translator._translation_cache.size())
+
+    def test_missing_anchor_exhaustion_fails_and_does_not_cache(self):
+        translator = self._translator("这是一座非常古老的城堡。")
+        with self.assertRaisesRegex(RuntimeError, "glossary_anchor_coverage"):
+            translator.translate_text(
+                "The Alik'r are outside. I cannot sleep.", use_rag=True,
+                max_retries=0)
         self.assertEqual(1, translator.llm_client.calls)
         self.assertEqual(0, translator._translation_cache.size())
 

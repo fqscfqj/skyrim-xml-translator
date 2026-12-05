@@ -179,7 +179,7 @@ class QualityCheckerPlaceholderResidueTests(unittest.TestCase):
         )
         self.assertFalse(self.checker.should_retry(issues), issues)
 
-    def test_warns_when_all_glossary_anchors_are_missing(self):
+    def test_rejects_unrelated_cjk_output_when_all_glossary_anchors_are_missing(self):
         issues = self.checker.check(
             "Nord mead, Cyrodiilic brandy, I don't care.",
             "地震炸弹。使用：松开紧握的双手。",
@@ -192,16 +192,16 @@ class QualityCheckerPlaceholderResidueTests(unittest.TestCase):
         )
 
         self.assertEqual(
-            ["warning"],
+            ["error"],
             [issue.severity for issue in issues if issue.rule_id == "glossary_anchor_coverage"],
         )
-        self.assertFalse(self.checker.should_retry(issues), issues)
+        self.assertTrue(self.checker.should_retry(issues), issues)
 
-    def test_glossary_anchor_warning_does_not_reject_a_natural_shortening(self):
+    def test_glossary_anchor_error_rejects_missing_anchor_shortening(self):
         terms = {"Whiterun": "白漫城", "Hold": "领地"}
         issues = self.checker.check("Whiterun Hold", "白漫领", matched_terms=terms)
         self.assertTrue(any(i.rule_id == "glossary_anchor_coverage" for i in issues), issues)
-        self.assertFalse(self.checker.should_retry(issues), issues)
+        self.assertTrue(self.checker.should_retry(issues), issues)
 
         issues = self.checker.check("Whiterun Hold: %s", "白漫领：", matched_terms=terms)
         self.assertTrue(any(i.rule_id == "placeholder_sequence" and i.severity == "error"

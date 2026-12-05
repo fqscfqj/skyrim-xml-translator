@@ -1091,10 +1091,11 @@ class QualityChecker:
             translation: str,
             matched_terms: Optional[dict] = None,
             target_lang: str = "zh") -> Optional[QualityIssue]:
-        """Warn when no grounded glossary translation survives in the output.
+        """Reject output that drops every grounded glossary translation.
 
-        Missing anchors can signal an unrelated response, but can also reflect
-        valid paraphrases or shortened names. This is not a retry gate.
+        Missing anchors can signal an unrelated response even when script and
+        format checks pass. Natural CJK expansions are handled by
+        ``_glossary_anchor_present`` before this gate is raised.
         """
         if self._target_script(target_lang) != "cjk":
             return None
@@ -1136,7 +1137,7 @@ class QualityChecker:
             return None
         return QualityIssue(
             issue_type=QualityIssueType.UNTRANSLATED,
-            severity="warning",
+            severity="error",
             details=f"Translation contains none of the grounded glossary anchors: {anchors[:6]}",
             rule_id="glossary_anchor_coverage",
             fragments=anchors[:6],
