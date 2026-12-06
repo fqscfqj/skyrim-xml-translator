@@ -13,6 +13,7 @@ from src.llm.client import LLMClient, ResponseTruncatedError
 from ..rag.engine import RAGEngine
 from src.rag.glossary_policy import glossary_translation_issue
 from src.prompt.prompt_manager import PromptManager
+from src.translation.glossary_applicability import GlossaryDecision, required_entries
 from src.translation.text_analyzer import TextAnalyzer
 from src.translation.prompt_builder import PromptBuilder
 from src.translation.response_parser import ModelRefusalError, ResponseParser
@@ -34,7 +35,7 @@ class Translator:
     })
     _CACHE_POLICY_VERSION = "translation_policy_v10_local_first"
     _FORMAT_SHELL_VERSION = "format_shell_v2"
-    _QUALITY_RULES_VERSION = "quality_rules_v12"
+    _QUALITY_RULES_VERSION = "quality_rules_v14_glossary_applicability"
     _GLOSSARY_IMPORT_FORMAT_VERSION = "glossary_import_v1"
     _DEFAULT_FORMAT_EXTRA_RETRIES = 2
     # R-40: open the keyword circuit after 3 failures for 60 seconds.
@@ -53,7 +54,7 @@ class Translator:
         "wrong_script",
         "forbidden_term",
         "glossary_fragment",
-        "glossary_anchor_coverage",
+        "glossary_required_missing",
         "paragraph_loss",
         "placeholder_adjacent_latin_residue",
         "numeric_content_changed",
@@ -74,7 +75,7 @@ class Translator:
         "wrong_script",
         "forbidden_term",
         "glossary_fragment",
-        "glossary_anchor_coverage",
+        "glossary_required_missing",
         "paragraph_loss",
     }
 
@@ -312,6 +313,7 @@ class Translator:
         debug_info["raw_matched_terms"] = rag_result["raw_matched_terms"]
         debug_info["raw_reference_terms"] = rag_result["raw_reference_terms"]
         debug_info["reference_terms"] = rag_result.get("reference_terms", {})
+        debug_info.update(self._glossary_decision_debug(rag_result))
         debug_info["glossary_context"] = rag_result["glossary_context"]
 
         prompt_style = self._resolve_prompt_style_for_context(resolved_context_hint)
@@ -555,19 +557,18 @@ class Translator:
                      module="translator", func="translate_text")
 
         # RAG phase
-        rag_result = (
-            _precomputed_rag_result
-            if isinstance(_precomputed_rag_result, dict)
-            else self._run_rag_phase(text, use_rag=use_rag, log_callback=log_callback)
-        )
         rag_result = self._apply_glossary_policy_to_rag_result(
-            source_text, rag_result, context_hint=resolved_context_hint)
+            source_text,
+            _precomputed_rag_result if isinstance(_precomputed_rag_result, dict)
+            else self._run_rag_phase(text, use_rag=use_rag, log_callback=log_callback),
+            context_hint=resolved_context_hint,
+        )
         keywords = rag_result["keywords"]
         keyword_debug = rag_result["keyword_debug"]
         matched_terms = rag_result["matched_terms"]
         search_debug = rag_result["search_debug"]
         glossary_context = rag_result["glossary_context"]
-        rich_meta = rag_result["rich_meta"]
+        decisions = rag_result["glossary_decisions"]
 
         # Build prompt
         mcm_ui_mode = bool(self._get_runtime_flag("mcm_ui_mode", False))
@@ -590,6 +591,7 @@ class Translator:
                 "raw_matched_terms": rag_result.get("raw_matched_terms", rag_result["matched_terms"]),
                 "raw_reference_terms": rag_result.get("raw_reference_terms", rag_result.get("reference_terms", {})),
                 "reference_terms": rag_result.get("reference_terms", {}),
+                **self._glossary_decision_debug(rag_result),
                 "glossary_context": glossary_context,
                 "system_prompt": system_prompt,
                 "user_prompt": user_content,
@@ -679,11 +681,10 @@ class Translator:
                 issues = self._quality_checker.check(
                     source_text,
                     translation,
-                    matched_terms,
                     reference_id=reference_id,
                     target_lang=str(target_lang),
                     whitespace_policy=quality_whitespace_policy,
-                    rich_meta=rich_meta,
+                    glossary_decisions=decisions,
                 )
                 has_untranslated_error = self._has_untranslated_error(issues)
                 has_format_error = self._has_format_error(issues)
@@ -993,7 +994,7 @@ class Translator:
                 "raw_matched_terms": rag_result["raw_matched_terms"],
                 "raw_reference_terms": rag_result["raw_reference_terms"],
                 "reference_terms": rag_result.get("reference_terms", {}),
-                "rich_meta": rag_result["rich_meta"],
+                "glossary_decisions": rag_result["glossary_decisions"],
                 "previous_source": (
                     resolved_context_hint.get("previous_source")
                     if isinstance(resolved_context_hint, dict) else None
@@ -1066,11 +1067,10 @@ class Translator:
                     issues = self._quality_checker.check(
                         source_text,
                         translation,
-                        item.get("matched_terms", {}),
                         reference_id=str(item.get("reference_id", "") or ""),
                         target_lang=str(target_lang),
                         whitespace_policy=str(item.get("whitespace_policy", "") or ""),
-                        rich_meta=item.get("rich_meta") or None,
+                        glossary_decisions=item["glossary_decisions"],
                     )
                     if self._quality_checker.should_retry(issues):
                         fallback_indices.add(idx)
@@ -1094,6 +1094,7 @@ class Translator:
                             "raw_matched_terms": item.get("raw_matched_terms", {}),
                             "raw_reference_terms": item.get("raw_reference_terms", {}),
                             "reference_terms": item.get("reference_terms", {}),
+                            **self._glossary_decision_debug(item),
                             "glossary_context": item.get("glossary_context", ""),
                             "system_prompt": system_prompt,
                             "user_prompt": user_content,
@@ -1217,41 +1218,42 @@ class Translator:
     def _apply_glossary_policy_to_rag_result(
             self, source_text: str, rag_result: dict,
             context_hint: Optional[dict] = None, *, build_context: bool = True) -> dict:
-        """Resolve prompt/QC evidence together once record context is available.
-
-        Retrieval remains context-free. Preserve its original matches for debug
-        and recompute from them so batch fallback never inherits another scope.
-        """
+        """Resolve once per record, retaining retrieval evidence for debugging."""
+        if "glossary_decisions" in rag_result:
+            # Batch fallback reuses the already resolved evidence for this same row.
+            return rag_result
         result = dict(rag_result)
-        recalled = dict(result.get("raw_matched_terms", result.get("matched_terms", {})))
-        raw_references = dict(result.get("raw_reference_terms", result.get("reference_terms", {})))
-        rich_meta = self._collect_rich_meta(recalled)
-        dropped = {
-            term for term in recalled
-            if self._prompt_builder._should_drop_glossary_entry(
-                term, rich_meta.get(term), source_text, context_hint,
-                self.rag_engine.config)
-        }
-        matched = {term: value for term, value in recalled.items() if term not in dropped}
-        # A related row containing a rejected token must not reintroduce it.
-        references = {
-            term: value for term, value in raw_references.items()
-            if not any(self._prompt_builder._term_appears_in_source(token, term)
-                       for token in dropped)
-        }
-        matched_meta = {term: meta for term, meta in rich_meta.items() if term in matched}
-        result.update({
-            "raw_matched_terms": recalled,
-            "raw_reference_terms": raw_references,
-            "matched_terms": matched,
-            "reference_terms": references,
-            "rich_meta": matched_meta,
-        })
+        recalled = result.get("matched_terms", {})
+        raw_references = result.get("reference_terms", {})
+        meta = self._collect_rich_meta({**raw_references, **recalled})
+        decisions = self._prompt_builder.resolve_glossary(
+            source_text, recalled, rich_meta=meta, reference_terms=raw_references,
+            context_hint=context_hint,
+            # Cache rechecks intentionally do not perform semantic retrieval.
+            allow_required=result.get("keyword_debug", {}).get("retrieval_route") != "semantic_fallback",
+            mcm_ui_mode=bool(self._get_runtime_flag("mcm_ui_mode", False)),
+        )
+        result.update(
+            raw_matched_terms=recalled, raw_reference_terms=raw_references,
+            matched_terms={term: entry.translation for term, entry in decisions.items()
+                           if not entry.related and entry.level != "excluded"},
+            reference_terms={term: entry.translation for term, entry in decisions.items()
+                             if entry.related and entry.level == "reference"},
+            glossary_decisions=decisions,
+        )
         if build_context:
             result["glossary_context"] = self._prompt_builder.build_glossary_context(
-                source_text, matched, rich_meta=matched_meta,
-                reference_terms=references, context_hint=context_hint)
+                source_text, decisions=decisions)
         return result
+
+    @staticmethod
+    def _glossary_decision_debug(result: dict) -> dict:
+        decisions = result.get("glossary_decisions", {})
+        return {
+            "required_terms": {term: entry.translation for term, entry in required_entries(decisions).items()},
+            "glossary_decisions": {term: {"level": entry.level, "reason": entry.reason}
+                                   for term, entry in decisions.items()},
+        }
 
     def _get_rich_meta(self, term: str) -> dict:
         """Read glossary rich metadata without ever raising (R-30 contract)."""
@@ -1819,6 +1821,11 @@ class Translator:
             if evidence:
                 template_key = "translator.retry.format_error"
                 prompt_vars["error_details"] = evidence
+        elif {"glossary_required_missing", "forbidden_term"}.intersection(
+                (retry_context or {}).get("rule_ids", [])):
+            template_key = "translator.retry.required_glossary"
+        elif "commentary" in issue_types:
+            template_key = "translator.retry.commentary"
         elif fragments:
             evidence = _truncate(", ".join(_truncate(x, 300) for x in fragments))
             if evidence:
@@ -1834,7 +1841,8 @@ class Translator:
             "参与者、作用域、语气、歧义和受保护结构；可见自然语言均应译出，"
             "引号、括注、大小写或专名身份不构成保护；"
             "语义明确要求展示原拼写时保留源文形式；"
-            "不加入原文未支持的信息。核验一次后仅输出 JSON："
+            "不加入原文未支持的信息；将残留原词直接译入正文，不附双语括注、译者注或备选，"
+            "原文已有的解释和括注照译，不机械删除括号。核验一次后仅输出 JSON："
             "{\"translation\":\"...\"}，不解释。"
         )
         retry_template = self.prompt_manager.get(template_key, default_retry)
@@ -1943,7 +1951,7 @@ class Translator:
         return self._evaluate_cached_translation(
             source=source, translation=translation, target_lang=target_lang,
             reference_id=reference_id, whitespace_policy=whitespace_policy,
-            matched_terms=evidence["matched_terms"], rich_meta=evidence["rich_meta"],
+            glossary_decisions=evidence["glossary_decisions"],
         )
 
     def _evaluate_cached_translation(
@@ -1953,8 +1961,7 @@ class Translator:
             target_lang: str,
             reference_id: Optional[str] = None,
             whitespace_policy: Optional[str] = None,
-            matched_terms: Optional[dict] = None,
-            rich_meta: Optional[dict] = None):
+            glossary_decisions: Optional[dict[str, GlossaryDecision]] = None):
         """Q-54: evaluate a cache hit once and return ``(rejected, issues)``."""
         if self._is_suspicious_identity_translation(source, translation):
             return True, []
@@ -1962,11 +1969,10 @@ class Translator:
         issues = self._quality_checker.check(
             source,
             translation,
-            matched_terms=matched_terms,
             reference_id=reference_id,
             target_lang=target_lang,
             whitespace_policy=whitespace_policy,
-            rich_meta=rich_meta,
+            glossary_decisions=glossary_decisions,
         )
         return any(issue.severity == "error" for issue in issues), issues
 
@@ -1977,8 +1983,7 @@ class Translator:
             target_lang: str,
             reference_id: Optional[str] = None,
             whitespace_policy: Optional[str] = None,
-            matched_terms: Optional[dict] = None,
-            rich_meta: Optional[dict] = None) -> bool:
+            glossary_decisions: Optional[dict[str, GlossaryDecision]] = None) -> bool:
         """Guard cache hits; kept boolean-shaped for compatibility (Q-54)."""
         rejected, _issues = self._evaluate_cached_translation(
             source=source,
@@ -1986,8 +1991,7 @@ class Translator:
             target_lang=target_lang,
             reference_id=reference_id,
             whitespace_policy=whitespace_policy,
-            matched_terms=matched_terms,
-            rich_meta=rich_meta,
+            glossary_decisions=glossary_decisions,
         )
         return rejected
 

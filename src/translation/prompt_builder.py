@@ -5,7 +5,10 @@ from typing import Any, Optional
 
 from src.logging_helper import emit as log_emit
 from src.rag.glossary_manager import GlossaryManager
-from src.rag.glossary_policy import glossary_translation_issue, has_sentence_punctuation
+from src.rag.glossary_policy import has_sentence_punctuation
+from src.translation.glossary_applicability import (
+    GlossaryDecision, normalize_source, resolve_glossary,
+)
 from src.translation.style_profiles import ResolvedStyleProfile, StyleProfileResolver
 from src.translation.text_analyzer import TextAnalyzer
 
@@ -31,14 +34,6 @@ class PromptBuilder:
         r"<<<END_(?:SOURCE_TEXT|GLOSSARY_DATA|PREVIOUS_SOURCE|PREVIOUS_TRANSLATION)(?:_\d+)?>>>",
         flags=re.DOTALL,
     )
-    # A single common UI word ("Health") must not inherit a narrative record's
-    # translation ("生命" from a word wall) as an authoritative default.  Small
-    # models obey the glossary blindly, so the prompt builder filters entries
-    # whose record domain cannot describe a UI label.
-    _UI_INCOMPATIBLE_DOMAINS = frozenset({
-        "word_of_power", "shout", "book", "dialogue", "quest", "topic",
-        "scene", "race", "class", "faction", "perk", "headpart",
-    })
     _DOMAIN_LABELS = {
         "dialogue": "对白",
         "quest": "任务",
@@ -290,14 +285,10 @@ class PromptBuilder:
                 rich_meta=rich_meta,
                 reference_terms=reference_terms,
                 context_hint=context_hint,
+                mcm_ui_mode=mcm_ui_mode,
             )
         if glossary_context:
-            glossary_append = self.prompt_manager.get(
-                "translator.glossary_instruction_append",
-                "\n术语表中完整命中原文的条目是默认译名，应全篇采用；部分匹配可借鉴适用译法，不补限定。仅当原文证据明确冲突"
-                "（同词异指、专名被当普通词、性/数变形）时才忽略，"
-                "且忽略后仍须保持同一选择。",
-            )
+            glossary_append = self._glossary_instruction()
             glossary_append = self.apply_prompt_vars(glossary_append, prompt_vars)
             # Keep the stable glossary policy before per-request entries so
             # provider prefix caches can reuse it across different sources.
@@ -390,14 +381,10 @@ class PromptBuilder:
                     rich_meta=item.get("rich_meta"),
                     reference_terms=item.get("reference_terms"),
                     context_hint=context_hint,
+                    mcm_ui_mode=mcm_ui_mode,
                 )
             if glossary_context:
-                glossary_append = self.prompt_manager.get(
-                    "translator.glossary_instruction_append",
-                    "\n术语表中完整命中原文的条目是默认译名，应全篇采用；"
-                    "禁用译法不可用。只按原文证据处理冲突，不补事实或限定；"
-                    "术语表的例句只对齐所示片段，不把例句的参与者、动作或标点带入译文。",
-                )
+                glossary_append = self._glossary_instruction()
                 glossary_append = self.apply_prompt_vars(glossary_append, prompt_vars)
                 item_parts.append(f"{glossary_append.strip()}\n{glossary_context}")
 
@@ -655,59 +642,24 @@ class PromptBuilder:
             return default
         return bool(value)
 
-    @staticmethod
-    def _glossary_context_kind(context_hint: Optional[dict]) -> str:
-        """Best-effort text kind used only for glossary domain filtering."""
-        if not isinstance(context_hint, dict):
-            return ""
-        kind = str(context_hint.get("text_kind", "") or "").strip().lower()
-        if kind:
-            return kind
-        record_type = str(context_hint.get("record_type", "") or "").strip().upper()
-        field_type = str(context_hint.get("field_type", "") or "").strip().upper()
-        if record_type in {"DIAL", "INFO"}:
-            return "dialogue"
-        if record_type == "QUST":
-            return "quest"
-        if record_type == "BOOK":
-            return "book"
-        if record_type in {"NPC_", "WEAP", "ARMO", "MISC", "SPEL", "ENCH"}:
-            return "item_name" if field_type == "FULL" else "document"
-        return ""
+    def _glossary_instruction(self) -> str:
+        return self.prompt_manager.get(
+            "translator.glossary_instruction_append",
+            "只对标为必用术语的条目采用固定译名并避开其禁用译名。参考条目可按语境采用，"
+            "不可套用不相符的词义、实体或原文没有的限定。",
+        )
 
-    @classmethod
-    def _should_drop_glossary_entry(
-            cls, term: str, meta: dict, source_text: str,
-            context_hint: Optional[dict], config) -> bool:
-        """Drop a common UI word whose source record cannot be a UI label.
-
-        Only single common UI tokens are affected, so proper names, multi-word
-        terms and full-sentence translation-memory entries are never dropped.
-        """
-        if not isinstance(meta, dict):
-            return False
-        try:
-            enabled = cls._config_bool(
-                config.get("rag", "glossary_domain_filter_enabled", True), True)
-        except Exception:
-            enabled = True
-        if not enabled:
-            return False
-        if cls._glossary_context_kind(context_hint) not in {
-                "ui", "item_name", "generic"}:
-            return False
-        core = str(term or "").strip()
-        source = str(source_text or "").strip()
-        if not core or not source:
-            return False
-        if len(source) > cls._SHORT_TEXT_GLOSSARY_MAX_SOURCE_CHARS:
-            return False
-        if not re.fullmatch(r"[A-Za-z][A-Za-z\-]*", core):
-            return False
-        if core.casefold() not in TextAnalyzer._COMMON_UI_TOKENS:
-            return False
-        domain = str(meta.get("domain", "") or "").strip().casefold()
-        return domain in cls._UI_INCOMPATIBLE_DOMAINS
+    def resolve_glossary(self, source_text: str, matched_terms: dict, *,
+                         rich_meta=None, reference_terms=None, context_hint=None,
+                         allow_required=True, mcm_ui_mode=False) -> dict[str, GlossaryDecision]:
+        return resolve_glossary(
+            source_text, matched_terms, rich_meta=rich_meta, reference_terms=reference_terms,
+            context_hint=context_hint,
+            target_lang=self.config.get("general", "target_language", "zh"),
+            domain_filter=self._config_bool(
+                self.config.get("rag", "glossary_domain_filter_enabled", True), True),
+            allow_required=allow_required, mcm_ui_mode=mcm_ui_mode,
+        )
 
     @classmethod
     def _render_glossary_domain(cls, value) -> str:
@@ -734,27 +686,22 @@ class PromptBuilder:
         return not re.search(r"[\u4e00-\u9fffA-Za-z]{3,}", stripped)
 
     @staticmethod
-    def _normalize_full_glossary_source(text: str) -> str:
-        return " ".join(str(text or "").split()).casefold()
+    def _is_full_source_glossary_match(term: str, source_text: str) -> bool:
+        key = normalize_source(term)
+        return bool(key) and key == normalize_source(source_text)
 
-    @classmethod
-    def _is_full_source_glossary_match(cls, term: str, source_text: str) -> bool:
-        normalized_term = cls._normalize_full_glossary_source(term)
-        return bool(normalized_term) and normalized_term == cls._normalize_full_glossary_source(
-            source_text)
-
-    def build_glossary_context(self, source_text: str, matched_terms: dict,
+    def build_glossary_context(self, source_text: str, matched_terms: Optional[dict] = None,
                                rich_meta: Optional[dict] = None,
                                reference_terms: Optional[dict] = None,
-                               context_hint: Optional[dict] = None) -> str:
-        """Build flat glossary context with in-source vs reference grouping.
-
-        R-30: rich metadata is consumed here:
-        * ``priority`` only changes ordering, never the term text;
-        * ``forbidden`` variants are rendered as explicit prohibitions;
-        * ``variants`` are rendered as source aliases for recognition.
-        """
-        if not matched_terms and not reference_terms:
+                               context_hint: Optional[dict] = None, *,
+                               decisions: Optional[dict[str, GlossaryDecision]] = None,
+                               mcm_ui_mode: bool = False) -> str:
+        """Render applicability decisions without independently promoting terms."""
+        if decisions is None:
+            decisions = self.resolve_glossary(
+                source_text, matched_terms or {}, rich_meta=rich_meta,
+                reference_terms=reference_terms, context_hint=context_hint, mcm_ui_mode=mcm_ui_mode)
+        if not decisions:
             return ""
 
         try:
@@ -763,118 +710,46 @@ class PromptBuilder:
             entry_max_chars = 240
         entry_max_chars = max(60, min(entry_max_chars, 2000))
 
+        required_lines: list[str] = []
         full_match_lines: list[str] = []
-        in_source_lines: list[str] = []
         reference_lines: list[str] = []
         partial_reference_lines: list[str] = []
         partial_reference_hint_values: list[str] = []
-        matched_terms = matched_terms if isinstance(matched_terms, dict) else {}
-        reference_terms = {
-            term: translation for term, translation in reference_terms.items()
-            if term not in matched_terms
-        } if isinstance(reference_terms, dict) else {}
 
-        normalized_source = self._normalize_full_glossary_source(source_text)
-        full_matches = {
-            term for terms in (matched_terms, reference_terms) for term in terms
-            if isinstance(term, str) and normalized_source
-            and self._normalize_full_glossary_source(term) == normalized_source
-        }
-        items = [
-            (term, translation)
-            for term, translation in matched_terms.items()
-            if isinstance(term, str) and term.strip()
-            and (len(term) < 100 or term in full_matches)
-        ]
+        def priority(item: tuple) -> int:
+            try:
+                return int(item[1].meta.get("priority", 0) or 0)
+            except (TypeError, ValueError):
+                return 0
 
-        meta_map = rich_meta if isinstance(rich_meta, dict) else {}
-
-        if meta_map:
-            def _priority_key(item: tuple) -> int:
-                meta = meta_map.get(item[0])
-                if not isinstance(meta, dict):
-                    return 0
-                try:
-                    return int(meta.get("priority", 0) or 0)
-                except (TypeError, ValueError):
-                    return 0
-
-            items.sort(key=_priority_key, reverse=True)
-
-        # Noisy glossary rows are worse than no glossary for a small model:
-        # drop single common UI words that come from an unrelated record type.
-        filtered_items: list[tuple] = []
-        dropped_terms: list[str] = []
-        dropped_domain_noise = 0
-        for term, translation in items:
-            if self._should_drop_glossary_entry(
-                    term, meta_map.get(term), source_text, context_hint, self.config):
-                dropped_domain_noise += 1
-                dropped_terms.append(str(term))
+        for term, entry in sorted(decisions.items(), key=priority, reverse=True):
+            if entry.level == "excluded":
                 continue
-            filtered_items.append((term, translation))
-        if dropped_domain_noise:
-            log_emit(
-                None, self.config, "DEBUG",
-                (
-                    "Glossary context: dropped "
-                    f"{dropped_domain_noise} UI-incompatible domain entr"
-                    f"{'y' if dropped_domain_noise == 1 else 'ies'} "
-                    f"for text_kind={self._glossary_context_kind(context_hint)!r}"
-                ),
-                module="prompt_builder", func="build_glossary_context",
-            )
-        items = filtered_items
-
-        def _noisy_reference(term: str) -> bool:
-            # A reference row that merely contains a dropped UI word ("Damage
-            # Health") re-injects the translation the domain filter just removed.
-            return any(
-                self._term_appears_in_source(dropped, term)
-                for dropped in dropped_terms
-            )
-
-        dropped_exact_label = any(
-            normalized_source == self._normalize_full_glossary_source(term)
-            for term in dropped_terms
-        )
-        items.extend(
-            (term, translation) for term, translation in reference_terms.items()
-            if isinstance(term, str) and term.strip()
-            and (
-                (term in full_matches and not dropped_exact_label)
-                or (len(term) <= 240 and not _noisy_reference(term))
-            )
-        )
-        target_language = self.config.get("general", "target_language", "zh")
-        for term, translation in items:
-            if glossary_translation_issue(term, translation, target_language):
+            if len(term) > (240 if entry.related else 100) and not entry.full_source:
                 continue
-            v_str = "" if translation is None else str(translation)
-            # Exact translation-memory rows keep their full layout. Other
-            # evidence remains compact, with bounded bilingual examples.
+            v_str = entry.translation
             raw_display_term = term.strip()
-            full_match = term in full_matches
-            display_max_chars = None if full_match else (
-                240 if term in reference_terms else entry_max_chars)
+            full_match = entry.full_source
+            required = entry.level == "required"
+            display_max_chars = None if full_match or required else (
+                240 if entry.related else entry_max_chars)
             display_term = self._sanitize_glossary_field(
                 term, max_chars=display_max_chars, preserve_whitespace=full_match)
             display_translation = self._sanitize_glossary_field(
                 v_str, max_chars=display_max_chars, preserve_whitespace=full_match)
 
             extras: list[str] = []
-            meta = meta_map.get(term)
-            if isinstance(meta, dict) and term not in reference_terms:
-                forbidden = self._coerce_meta_list(meta.get("forbidden"))
-                if not forbidden:
+            meta = entry.meta
+            if not entry.related:
+                forbidden = self._coerce_meta_list(meta.get("forbidden")) if required else []
+                if required and not forbidden:
                     for key in ("forbidden_translations", "banned"):
                         forbidden = self._coerce_meta_list(meta.get(key))
                         if forbidden:
                             break
                 if forbidden:
                     rendered = "、".join(
-                        self._sanitize_glossary_field(value, max_chars=60)
-                        for value in forbidden[:6]
+                        self._sanitize_glossary_field(value) for value in forbidden
                     )
                     if rendered:
                         extras.append(f"禁止使用以下译名：{rendered}")
@@ -903,16 +778,18 @@ class PromptBuilder:
                     if example:
                         extras.append(f"语境例：{example}")
 
-            if full_match:
-                extras.insert(0, "整句命中，直接采用")
+            if full_match and not required:
+                extras.insert(0, "整条译例，仅在语境相符时参考")
 
             line = f"- {display_term} -> {display_translation}"
             if extras:
                 line = f"{line}（{'；'.join(extras)}）"
 
-            if full_match:
+            if required:
+                required_lines.append(line)
+            elif full_match:
                 full_match_lines.append(line)
-            elif term in reference_terms:
+            elif entry.related:
                 fragments = list(dict.fromkeys(
                     token for token in re.findall(r"[^\W_]+(?:['-][^\W_]+)*", raw_display_term)
                     if len(token) >= 3 and token.casefold() not in GlossaryManager._COMMON_WORDS
@@ -930,12 +807,10 @@ class PromptBuilder:
                         partial_reference_hint_values.append(display_translation)
                     else:
                         partial_reference_hint_values.append("")
-            elif self._term_appears_in_source(raw_display_term, source_text):
-                in_source_lines.append(line)
             else:
                 reference_lines.append(line)
 
-        if not (full_match_lines or in_source_lines or reference_lines or partial_reference_lines):
+        if not (required_lines or full_match_lines or reference_lines or partial_reference_lines):
             return ""
 
         glossary_header = self.prompt_manager.get(
@@ -944,12 +819,14 @@ class PromptBuilder:
         )
 
         def build_context() -> str:
+            if not (required_lines or full_match_lines or reference_lines or partial_reference_lines):
+                return ""
             sections: list[str] = []
-            if full_match_lines or in_source_lines:
-                sections.append(
-                    "术语（默认译名，应全篇采用；原文证据明确冲突时除外）\n"
-                    + "\n".join(full_match_lines + in_source_lines)
-                )
+            if required_lines:
+                sections.append("必用术语（只用于已识别的对应词义或实体）"
+                                + "\n" + "\n".join(required_lines))
+            if full_match_lines:
+                sections.append("整条译例参考\n" + "\n".join(full_match_lines))
             if partial_reference_lines:
                 # Count only short references still visible after budget trims.
                 shared_hint = self._shared_translation_suffix(partial_reference_hint_values)
@@ -958,7 +835,7 @@ class PromptBuilder:
                     "对应清楚、语境相符时优先沿用，多条一致可相互佐证；不机械拆词，"
                     "不确定则保留歧义。句子译例仅用于对齐所示片段，不照搬例句的参与者、动作或语气；"
                     "不得套用整条译名或带入未出现的地区、身份等限定；"
-                    "完整命中的默认译名优先。"
+                    "必用术语优先。"
                     + (f"多条参考的共同译词线索：{self._sanitize_glossary_field(shared_hint, 80)}；"
                        "仅辅助选择，不构成新增术语。" if shared_hint else "")
                     + "\n"
@@ -998,20 +875,13 @@ class PromptBuilder:
         if max_chars <= 0 or len(context) <= max_chars:
             return context
 
-        # Very small budgets still need to carry at least one source-matched
-        # term.  A long localized header must never crowd out the evidence
-        # that makes glossary retrieval useful.
-        if max_chars < 300 and in_source_lines and not full_match_lines:
-            compact = (
-                "术语表：\n<<<GLOSSARY_DATA>>>\n"
-                + in_source_lines[0]
-                + "\n<<<END_GLOSSARY_DATA>>>"
-            )
+        # Preserve one useful advisory row when a tiny budget cannot fit the full section.
+        if max_chars < 300 and reference_lines and not (required_lines or full_match_lines):
+            compact = "术语参考：\n<<<GLOSSARY_DATA>>>\n" + reference_lines[0] + "\n<<<END_GLOSSARY_DATA>>>"
             if len(compact) <= max_chars:
                 return compact
 
         dropped_reference = 0
-        dropped_in_source = 0
         while reference_lines and len(context) > max_chars:
             reference_lines.pop()
             dropped_reference += 1
@@ -1022,43 +892,12 @@ class PromptBuilder:
                 partial_reference_hint_values.pop()
             dropped_reference += 1
             context = build_context()
-        while in_source_lines and len(context) > max_chars:
-            in_source_lines.pop()
-            dropped_in_source += 1
-            context = build_context()
-        if dropped_reference or dropped_in_source:
-            log_emit(
-                None,
-                self.config,
-                "WARNING",
-                (
-                    "Glossary context truncated: "
-                    f"dropped {dropped_in_source} in-source terms and "
-                    f"{dropped_reference} reference terms to fit {max_chars} chars."
-                ),
-                module="prompt_builder",
-                func="build_glossary_context",
-            )
-        # A whole-source memory is authoritative even when it alone exceeds
-        # the budget. Only optional glossary evidence may be dropped.
-        if full_match_lines:
-            return context
-
-        # Line-based truncation preserving header/footer markers.
-        if len(context) > max_chars:
-            lines = context.splitlines()
-            header = lines[0] if lines else ""
-            footer = lines[-1] if len(lines) > 1 else ""
-            body = [ln for ln in lines[1:-1] if ln.strip()] if len(lines) > 2 else []
-            kept: list[str] = []
-            budget = max_chars - len(header) - len(footer) - 2
-            for line in body:
-                if len("\n".join(kept)) + len(line) + 1 > budget:
-                    break
-                kept.append(line)
-            context = "\n".join([header, *kept, footer] if footer else [header, *kept])
-            if len(context) > max_chars:
-                context = context[:max_chars].rsplit("\n", 1)[0]
+        if dropped_reference:
+            log_emit(None, self.config, "WARNING",
+                     f"Glossary context truncated: dropped {dropped_reference} reference terms to fit {max_chars} chars.",
+                     module="prompt_builder", func="build_glossary_context")
+        # Never quality-check a required name omitted from the prompt.
+        # Keep complete exact examples as well, even when they exceed the hint budget.
         return context
 
     @staticmethod
@@ -1134,6 +973,8 @@ class PromptBuilder:
                 "4) 对照原文自检事实、参与者、修饰和漏译。"
                 "可见自然语言默认译出；引号、括注、大小写和专名身份不构成保留理由，"
                 "被命名、定义、评价或讨论的词语按句中功能翻译；"
+                "译文正文不附原词、双语括注、译者注或备选，不以词义说明代替翻译；"
+                "原文本身的解释和括注照译，不因禁止增补而删掉。"
                 "只有格式标记（含 __FMT_*__、有序占位符）、内部 ID、"
                 "约定缩写和明确要求展示的原拼写才可保留。"
                 "专名优先采用可靠术语；无可靠译名时使用一致的目标语言音译或约定转写。"

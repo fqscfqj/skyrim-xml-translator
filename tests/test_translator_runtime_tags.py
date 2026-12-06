@@ -5,6 +5,7 @@ from typing import Any, cast
 from src.llm.client import LLMClient
 from src.llm.cost_tracker import CostTracker
 from src.rag.engine import RAGEngine
+from src.translation.glossary_applicability import GlossaryDecision
 from src.translation.translator import Translator
 
 
@@ -238,16 +239,19 @@ class TranslatorRuntimeTagTests(unittest.TestCase):
 
     def test_long_text_quality_check_uses_single_request_rag_policy(self):
         source = (
-            "Alduin appears in this deliberately long translation fixture. "
+            "The witness says Alduin appears in this deliberately long translation fixture. "
             + "Additional context keeps the passage above the chunk threshold. " * 30
-        )
-        llm = _DummyLLMClient('{"translation":"%s"}' % ("奥杜因完整译文。" * 600))
+        ).strip()
+        expected_translation = "奥杜因完整译文。" * 600
+        llm = _DummyLLMClient('{"translation":"%s"}' % expected_translation)
         translator = _make_translator(llm, _DummyRAGEngine(_DummyConfig({
             ("general", "long_text_chunking_enabled"): True,
             ("general", "long_text_chunk_threshold_chars"): 300,
             ("general", "long_text_chunk_target_chars"): 220,
         })))
-        captured_terms = []
+        captured_checks = []
+        translator._get_rich_meta = cast(
+            Any, lambda term: {"domain": "npc"} if term == "Alduin" else {})
 
         translator._run_rag_phase = cast(Any, lambda *args, **kwargs: {
             "keywords": ["Alduin"],
@@ -262,22 +266,28 @@ class TranslatorRuntimeTagTests(unittest.TestCase):
 
         original_check = translator._quality_checker.check
 
-        def capture_check(source_text, translation, matched_terms=None, **kwargs):
-            captured_terms.append(matched_terms)
+        def capture_check(source_text, translation, *, glossary_decisions=None, **kwargs):
+            captured_checks.append((source_text, glossary_decisions))
             return original_check(
-                source_text, translation, matched_terms=matched_terms, **kwargs)
+                source_text, translation, glossary_decisions=glossary_decisions, **kwargs)
 
         translator._quality_checker.check = cast(Any, capture_check)
 
         result, debug = translator.translate_text(
             source, use_rag=True, max_retries=0, return_debug_info=True)
 
-        self.assertTrue(result)
+        self.assertEqual(expected_translation, result)
         self.assertEqual(1, llm.calls)
         self.assertEqual("success", debug["result_status"])
+        self.assertEqual({"Alduin": "奥杜因"}, debug["required_terms"])
         self.assertEqual(
-            [{"Alduin": "奥杜因", "Reference Only": "仅参考"}],
-            captured_terms,
+            [(source, {
+                "Alduin": GlossaryDecision(
+                    "required", "typed_entity_in_source", "奥杜因", {"domain": "npc"}),
+                "Reference Only": GlossaryDecision(
+                    "reference", "insufficient_sense_evidence", "仅参考", {}),
+            })],
+            captured_checks,
         )
 
     def test_translation_cache_persists_and_selected_invalidation_survives_restart(self):

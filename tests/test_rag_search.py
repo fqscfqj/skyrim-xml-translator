@@ -582,8 +582,10 @@ class RAGSearchTokenContainmentDirectMatchTests(unittest.TestCase):
                 self.assertEqual({"Thane": "武卫"}, results)
                 self.assertEqual("Thane", debug[0]["direct_match"])
                 context = builder.build_glossary_context(source, results)
-                self.assertIn("- Thane -> 武卫", context)
-                self.assertNotIn("背景参考", context)
+                self.assertIn("背景参考\n- Thane -> 武卫", context)
+                self.assertNotIn("必用术语（", context)
+                self.assertNotIn("Thane of the Pale", context)
+                self.assertNotIn("Thane of Falkreath", context)
 
     def test_exact_short_match_still_collects_composite_examples(self):
         glossary = _DummyGlossaryManager({
@@ -899,18 +901,22 @@ class RAGSearchGlossaryKeyPunctuationDirectMatchTests(unittest.TestCase):
 
 
 class PromptBuilderGlossaryContextTests(unittest.TestCase):
-    def test_plural_source_forms_count_as_in_source_terms(self):
+    def test_plural_source_forms_anchor_related_examples_without_enforcement(self):
         builder = PromptBuilder(_DummyPromptManager(), _DummyConfig())
 
         context = builder.build_glossary_context(
             "I wonder how many thanes have taken their housecarls for wives... hmmmm...",
             {"Thane": "武卫", "Housecarl": "侍卫"},
+            reference_terms={"Thane of the Pale": "苍原武卫",
+                             "Housecarl of the Hold": "领地侍卫"},
         )
 
-        self.assertIn("术语（默认译名，应全篇采用", context)
+        self.assertIn("背景参考", context)
         self.assertIn("- Thane -> 武卫", context)
         self.assertIn("- Housecarl -> 侍卫", context)
-        self.assertNotIn("背景参考", context)
+        self.assertIn("Thane of the Pale -> 苍原武卫（原文片段：Thane）", context)
+        self.assertIn("Housecarl of the Hold -> 领地侍卫（原文片段：Housecarl）", context)
+        self.assertNotIn("必用术语（", context)
 
 
 if __name__ == "__main__":

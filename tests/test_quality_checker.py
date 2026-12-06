@@ -1,7 +1,118 @@
+import time
 import unittest
 
+from src.translation.glossary_applicability import resolve_glossary
 from src.translation.quality_checker import QualityChecker
 from src.translation.text_analyzer import TextAnalyzer
+
+
+class PlainTranslationTests(unittest.TestCase):
+    SOURCE = (
+        "Peachy is a visual metaphor for rounded shape and softness, "
+        "usually attractive rather than enormous."
+    )
+    TRANSLATION = "桃子般的是一种视觉比喻，形容浑圆柔软，通常强调讨人喜欢，而非硕大。"
+
+    def setUp(self):
+        self.checker = QualityChecker()
+
+    def test_added_bilingual_glosses_are_retryable(self):
+        for word in ("Peachy（桃子般的）", "Peachy (桃子般的)",
+                     "“Peachy”（桃子般的）", "桃子般的（Peachy）"):
+            translation = self.TRANSLATION.replace("桃子般的", word)
+            with self.subTest(word=word):
+                issues = self.checker.check(self.SOURCE, translation)
+                self.assertTrue(any(i.rule_id == "added_bilingual_gloss" for i in issues), issues)
+                self.assertTrue(self.checker.should_retry(issues))
+
+    def test_capitalized_discussed_word_is_not_a_proper_name(self):
+        for source, translation in (
+            (self.SOURCE, self.TRANSLATION.replace("桃子般的", "Peachy")),
+            ("Plush is an adjective for softness.", "Plush是形容柔软的形容词。"),
+            ("The word Ample sounds old-fashioned.", "Ample这个词听起来很老派。"),
+            ("The word Peachy means rounded and soft.", "Peachy意为浑圆柔软。"),
+        ):
+            with self.subTest(source=source):
+                issues = self.checker.check(source, translation)
+                self.assertTrue(any(i.rule_id == "latin_ratio" and i.severity == "error"
+                                    for i in issues), issues)
+
+    def test_source_explanation_is_still_translation(self):
+        issues = self.checker.check(self.SOURCE, self.TRANSLATION)
+        self.assertFalse(self.checker.should_retry(issues), issues)
+
+    def test_added_translator_commentary_is_retryable(self):
+        for translation in (
+            "译文：请在这里等候。",
+            "以下是译文：请在这里等候。",
+            "请在这里等候。译者注：这是一句请求。",
+            "请在这里等候。（译注：语气较客气。）",
+            "请在这里等候。\n说明：这里采用了礼貌语气。",
+            "请在这里等候。（注：这是祈使句。）",
+        ):
+            with self.subTest(translation=translation):
+                issues = self.checker.check("Please wait here.", translation,
+                                            strict_format_whitespace=False)
+                self.assertTrue(any(i.rule_id == "added_commentary" for i in issues), issues)
+                self.assertTrue(self.checker.should_retry(issues))
+
+    def test_source_notes_and_parentheses_are_not_added_commentary(self):
+        cases = (
+            ("Note: Wait here.", "注：在这里等着。"),
+            ("<b>Note:</b> Wait here.", "<b>注：</b>在这里等着。"),
+            ("SKSE is required (install it first).", "需要SKSE（请先安装它）。"),
+            ("Gerdur means well.", "Gerdur是好意。"),
+            ("Translator's note: This is a greeting.", "译者注：这是一句问候语。"),
+            ("The translation: Wait here.", "译文：在这里等着。"),
+            ("Wait here (until morning).", "在这里等着（直到早晨）。"),
+            ("Press E (Activate).", "按E（激活）。"),
+            ("Open MCM (Mod Configuration Menu).", "打开MCM（模组配置菜单）。"),
+            ("Use the menu (MCM).", "使用菜单（MCM）。"),
+            ("Meet Serana (the vampire).", "去见Serana（那个吸血鬼）。"),
+            ("The word Peachy has six letters.", "Peachy这个词有六个字母。"),
+            ("The word Peachy is spelled with a P.", "Peachy这个词的拼写中有一个P。"),
+            ("Requires SKSE and SkyUI.", "需要SKSE和SkyUI。"),
+            ("The categories are A to E. Use RDAR.", "分类为A到E。使用RDAR。"),
+            ("Talk to Gerdur.", "去和Gerdur谈谈。"),
+            ("Check <Alias=Player> and %s.", "检查<Alias=Player>和%s。"),
+        )
+        for source, translation in cases:
+            with self.subTest(source=source):
+                issues = self.checker.check(source, translation)
+                self.assertFalse(self.checker.should_retry(issues), issues)
+
+    def test_unrelated_source_parenthesis_does_not_license_added_gloss(self):
+        issues = self.checker.check(
+            "Peachy is a visual metaphor (usually attractive).",
+            "Peachy（桃子般的）是一种视觉比喻（通常讨人喜欢）。")
+        self.assertTrue(any(i.rule_id == "added_bilingual_gloss" for i in issues), issues)
+
+    def test_required_bilingual_glossary_form_is_not_an_added_gloss(self):
+        source, translation = "Meet Serana.", "去见Serana（瑟拉娜）。"
+        terms = {"Serana": "Serana（瑟拉娜）"}
+        decisions = resolve_glossary(source, terms, rich_meta={"Serana": {"domain": "npc"}})
+        self.assertEqual("required", decisions["Serana"].level)
+        issues = self.checker.check(source, translation, glossary_decisions=decisions)
+        self.assertFalse(self.checker.should_retry(issues), issues)
+        reference = resolve_glossary(source, terms)
+        issues = self.checker.check(source, translation, glossary_decisions=reference)
+        self.assertIn("added_bilingual_gloss", [i.rule_id for i in issues])
+
+    def test_many_source_asides_do_not_cause_repeated_prefix_scans(self):
+        source = "Install MCM now (wait). " * 2000
+        translation = "安装MCM（等候）。" * 2000
+        started = time.perf_counter()
+        issues = self.checker._check_added_commentary(source, translation, {}, "zh")
+        self.assertEqual([], issues)
+        issues = self.checker._check_added_commentary(
+            source + "Meet Serana.", translation + "去见Serana（瑟拉娜）。", {}, "zh")
+        self.assertEqual(["added_bilingual_gloss"], [i.rule_id for i in issues])
+        self.assertLess(time.perf_counter() - started, 2.0)
+
+    def test_bilingual_gloss_checks_do_not_apply_to_non_chinese_target(self):
+        issues = self.checker.check("Meet Serana.", "Serana (the vampire) vous attend.",
+                                    target_lang="fr")
+        self.assertFalse(any(i.rule_id.startswith("added_") for i in issues), issues)
 
 
 class QualityCheckerPlaceholderResidueTests(unittest.TestCase):
@@ -179,31 +290,44 @@ class QualityCheckerPlaceholderResidueTests(unittest.TestCase):
         )
         self.assertFalse(self.checker.should_retry(issues), issues)
 
-    def test_rejects_unrelated_cjk_output_when_all_glossary_anchors_are_missing(self):
-        issues = self.checker.check(
-            "Nord mead, Cyrodiilic brandy, I don't care.",
-            "地震炸弹。使用：松开紧握的双手。",
-            matched_terms={
-                "Nord Mead": "诺德蜜酒",
-                "Cyrodilic Brandy": "希罗帝尔白兰地",
-                "Don't care.": "我不在乎。",
-            },
-            target_lang="zh",
-        )
-
+    def assert_missing_glossary(self, source, translation, decisions, *missing):
+        issues = self.checker.check(source, translation, glossary_decisions=decisions)
         self.assertEqual(
-            ["error"],
-            [issue.severity for issue in issues if issue.rule_id == "glossary_anchor_coverage"],
+            [("error", list(missing))] if missing else [],
+            [(issue.severity, issue.fragments) for issue in issues
+             if issue.rule_id == "glossary_required_missing"],
+            issues,
         )
+        return issues
+
+    def test_each_required_entity_is_checked_even_when_another_is_present(self):
+        source = "Ask Gerdur about the mead and tell Alvor about the brandy."
+        decisions = resolve_glossary(
+            source, {"Gerdur": "歌尔朵", "Alvor": "阿尔沃", "mead": "蜜酒"},
+            rich_meta={"Gerdur": {"domain": "npc"}, "Alvor": {"domain": "npc"}},
+        )
+        self.assertEqual("reference", decisions["mead"].level)
+        for translation, missing in (
+            ("地震炸弹。使用：松开紧握的双手。", ("Gerdur -> 歌尔朵", "Alvor -> 阿尔沃")),
+            ("向歌尔朵打听蜂蜜酒，再把白兰地的事告诉他。", ("Alvor -> 阿尔沃",)),
+            ("向歌尔朵打听蜂蜜酒，再告诉阿尔沃白兰地的事。", ()),
+        ):
+            with self.subTest(missing=missing):
+                issues = self.assert_missing_glossary(source, translation, decisions, *missing)
+                self.assertEqual(bool(missing), self.checker.should_retry(issues), issues)
+
+    def test_required_name_rejects_shortening_and_checks_placeholders_independently(self):
+        terms = {"Whiterun Hold": "白漫领地", "Whiterun": "白漫城", "Hold": "领地"}
+        meta = {"Whiterun Hold": {"domain": "location"}}
+        context = {"record_type": "LCTN", "field_type": "FULL"}
+        decisions = resolve_glossary("Whiterun Hold", terms, rich_meta=meta, context_hint=context)
+        issues = self.assert_missing_glossary(
+            "Whiterun Hold", "白漫领", decisions, "Whiterun Hold -> 白漫领地")
         self.assertTrue(self.checker.should_retry(issues), issues)
 
-    def test_glossary_anchor_error_rejects_missing_anchor_shortening(self):
-        terms = {"Whiterun": "白漫城", "Hold": "领地"}
-        issues = self.checker.check("Whiterun Hold", "白漫领", matched_terms=terms)
-        self.assertTrue(any(i.rule_id == "glossary_anchor_coverage" for i in issues), issues)
-        self.assertTrue(self.checker.should_retry(issues), issues)
-
-        issues = self.checker.check("Whiterun Hold: %s", "白漫领：", matched_terms=terms)
+        source = "Whiterun Hold: %s"
+        decisions = resolve_glossary(source, terms, rich_meta=meta, context_hint=context)
+        issues = self.assert_missing_glossary(source, "白漫领地：", decisions)
         self.assertTrue(any(i.rule_id == "placeholder_sequence" and i.severity == "error"
                             for i in issues), issues)
         self.assertTrue(self.checker.should_retry(issues), issues)
@@ -229,117 +353,101 @@ class QualityCheckerPlaceholderResidueTests(unittest.TestCase):
         self.assertEqual(["战", "雪漫城"], issue.fragments)
         self.assertEqual("error", issue.severity)
 
-    def test_accepts_natural_output_with_one_grounded_glossary_anchor(self):
-        issues = self.checker.check(
-            "Nord mead, Cyrodiilic brandy, I don't care.",
-            "诺德蜜酒也好，赛瑞迪尔白兰地也好，我都不在乎。",
-            matched_terms={
-                "Nord Mead": "诺德蜜酒",
-                "Cyrodilic Brandy": "希罗帝尔白兰地",
-                "Don't care.": "我不在乎。",
-            },
-            target_lang="zh",
-        )
+    def test_accepts_natural_output_with_optional_glossary_examples(self):
+        source = "Nord mead, Cyrodiilic brandy, I don't care."
+        decisions = resolve_glossary(source, {
+            "Nord Mead": "诺德蜜酒",
+            "Cyrodilic Brandy": "希罗帝尔白兰地",
+            "Don't care.": "我不在乎。",
+        })
+        self.assertEqual({"reference"}, {entry.level for entry in decisions.values()})
+        issues = self.assert_missing_glossary(
+            source, "诺德蜜酒也好，赛瑞迪尔白兰地也好，我都不在乎。", decisions)
+        self.assertFalse(self.checker.should_retry(issues), issues)
 
-        self.assertFalse(
-            any(issue.rule_id == "glossary_anchor_coverage" for issue in issues),
-            issues,
-        )
-
-    def test_accepts_gendered_cjk_form_of_glossary_anchor(self):
+    def test_accepts_gendered_cjk_form_of_reference_entry(self):
         source = (
             "What, too scared to look me in the eye? "
             "I thought you could handle a strong Nord woman like myself."
         )
         translation = "什么，怕得不敢直视我的眼睛？我还以为你能应付像我这样的强壮诺德女人。"
-        issues = self.checker.check(
-            source,
-            translation,
-            {"Nord": "诺德人", "handle": "处理"},
-            target_lang="zh",
-        )
-
-        self.assertFalse(
-            any(issue.rule_id == "glossary_anchor_coverage" for issue in issues),
-            issues,
-        )
+        decisions = resolve_glossary(source, {"Nord": "诺德人", "handle": "处理"})
+        self.assertEqual("reference", decisions["Nord"].level)
+        issues = self.assert_missing_glossary(source, translation, decisions)
         self.assertFalse(self.checker.should_retry(issues), issues)
 
     def test_inline_common_action_word_does_not_force_ui_anchor(self):
-        issues = self.checker.check(
-            "Back home, I felt out of place. I didn't have many friends.",
-            "回到家后，我感到格格不入。我没有多少朋友。",
-            matched_terms={"Back": "后退", "help": "帮助"},
-            target_lang="zh",
-        )
-
-        self.assertFalse(
-            any(issue.rule_id == "glossary_anchor_coverage" for issue in issues),
-            issues,
-        )
+        source = "Back home, I felt out of place. I didn't have many friends."
+        decisions = resolve_glossary(source, {"Back": "后退", "help": "帮助"},
+                                     rich_meta={"Back": {"domain": "ui"}},
+                                     context_hint={"text_kind": "dialogue"})
+        self.assertEqual("excluded", decisions["Back"].level)
+        issues = self.assert_missing_glossary(source, "回到家后，我感到格格不入。我没有多少朋友。", decisions)
         self.assertFalse(self.checker.should_retry(issues), issues)
 
-    def test_standalone_common_action_label_still_warns_on_missing_anchor(self):
-        issues = self.checker.check(
-            "Back",
-            "返回",
-            matched_terms={"Back": "后退", "friends": "朋友"},
-            target_lang="zh",
-        )
+    def test_standalone_common_action_label_requires_matching_ui_evidence(self):
+        terms = {"Back": "后退", "friends": "朋友"}
+        references = resolve_glossary("Back", terms)
+        self.assertEqual("reference", references["Back"].level)
+        self.assert_missing_glossary("Back", "返回", references)
+        decisions = resolve_glossary("Back", terms, rich_meta={"Back": {"domain": "ui"}},
+                                     context_hint={"text_kind": "ui"})
+        self.assert_missing_glossary("Back", "返回", decisions, "Back -> 后退")
 
-        self.assertTrue(
-            any(issue.rule_id == "glossary_anchor_coverage" for issue in issues),
-            issues,
+    def test_context_dependent_glossary_pair_is_required_for_matching_name_field(self):
+        source = "<b>Stable:</b>"
+        decisions = resolve_glossary(
+            source, {"Stable": "马厩", "Whiterun": "白漫城"},
+            rich_meta={"Stable": {"domain": "location"}},
+            context_hint={"record_type": "CELL", "field_type": "FULL"},
         )
+        self.assert_missing_glossary(source, "<b>稳定：</b>", decisions, "Stable -> 马厩")
 
-    def test_inline_common_action_word_with_dialogue_punctuation_does_not_force_anchor(self):
+    def test_context_dependent_labels_need_ui_domain_confirmation(self):
+        for term, expected in (("Comfortable", "适宜"), ("Hide", "皮制")):
+            with self.subTest(term=term):
+                terms = {term: expected, "Whiterun": "白漫城"}
+                context = {"text_kind": "ui"}
+                reference = resolve_glossary(term, terms, context_hint=context)
+                self.assertEqual("reference", reference[term].level)
+                self.assert_missing_glossary(term, "未包含术语的译文。", reference)
+                decisions = resolve_glossary(term, terms, rich_meta={term: {"domain": "ui"}},
+                                             context_hint=context)
+                self.assert_missing_glossary(term, "未包含术语的译文。", decisions, f"{term} -> {expected}")
+
+    def test_context_dependent_prose_is_not_forced_to_match_dictionary_wording(self):
+        source = "How stable you are when carrying weight."
+        decisions = resolve_glossary(source, {"Stable": "平稳", "Weight": "重量"})
+        self.assertEqual({"reference"}, {entry.level for entry in decisions.values()})
+        issues = self.assert_missing_glossary(source, "负重时你能保持多稳。", decisions)
+        self.assertFalse(self.checker.should_retry(issues), issues)
+
+    def test_inline_common_action_word_with_dialogue_punctuation_remains_reference(self):
         source = "Hello, my love. Back..."
-        translation = "你好，我的爱人。回来……"
-        matched_terms = {"Back...": "后退", "love": "爱"}
+        decisions = resolve_glossary(source, {"Back...": "后退", "love": "爱"},
+                                     rich_meta={"Back...": {"domain": "dialogue"}},
+                                     context_hint={"text_kind": "dialogue"})
+        self.assertEqual("reference", decisions["Back..."].level)
+        self.assert_missing_glossary(source, "你好，我的爱人。回来……", decisions)
 
-        issues = self.checker.check(
-            source,
-            translation,
-            matched_terms=matched_terms,
-            target_lang="zh",
-        )
+    def test_standalone_punctuated_action_depends_on_dialogue_or_ui_evidence(self):
+        source = "Back..."
+        terms = {"Back...": "后退", "friends": "朋友"}
+        for kind, missing in (("dialogue", ()), ("ui", ("Back... -> 后退",))):
+            with self.subTest(kind=kind):
+                decisions = resolve_glossary(source, terms, rich_meta={"Back...": {"domain": kind}},
+                                             context_hint={"text_kind": kind})
+                self.assertEqual("required" if missing else "reference", decisions["Back..."].level)
+                self.assert_missing_glossary(source, "回来……", decisions, *missing)
 
-        self.assertTrue(
-            self.checker._is_ambiguous_inline_glossary_term("Back...", source)
-        )
-        self.assertFalse(
-            any(issue.rule_id == "glossary_anchor_coverage" for issue in issues),
-            issues,
-        )
-
-    def test_standalone_punctuated_common_action_label_still_requires_anchor(self):
-        issues = self.checker.check(
-            "Back...",
-            "回来……",
-            matched_terms={"Back...": "后退", "friends": "朋友"},
-            target_lang="zh",
-        )
-
-        self.assertFalse(
-            self.checker._is_ambiguous_inline_glossary_term("Back...", "Back...")
-        )
-        self.assertTrue(
-            any(issue.rule_id == "glossary_anchor_coverage" for issue in issues),
-            issues,
-        )
-
-    def test_cjk_anchor_expansion_does_not_accept_partial_anchor(self):
-        issues = self.checker.check(
-            "A Nord woman is waiting outside. I can help.",
-            "一个女人正在外面等着。我可以帮忙。",
-            {"Nord": "诺德人", "help": "帮助"},
-            target_lang="zh",
-        )
-
-        self.assertTrue(
-            any(issue.rule_id == "glossary_anchor_coverage" for issue in issues),
-            issues,
-        )
+    def test_required_cjk_race_name_does_not_accept_partial_name(self):
+        source = "A Nord woman is waiting outside. I can help."
+        decisions = resolve_glossary(source, {"Nord": "诺德人", "help": "帮助"},
+                                     rich_meta={"Nord": {"domain": "race"}})
+        for name in ("女人", "诺德女人"):
+            with self.subTest(name=name):
+                self.assert_missing_glossary(
+                    source, f"一个{name}正在外面等着。我可以帮忙。", decisions, "Nord -> 诺德人")
 
     def test_accepts_reported_dialogue_with_apostrophe_in_glossary_name(self):
         source = (
@@ -348,39 +456,37 @@ class QualityCheckerPlaceholderResidueTests(unittest.TestCase):
             "you'll be begging by the end."
         )
         terms = {
-            "The Alik'r": "阿里克'尔", "Sleep": "睡觉", "Clear": "清零",
+            "Alik'r": "阿里克'尔", "Sleep": "睡觉", "Clear": "清零",
             "Wind": "风", "Down": "向下", "Sleep.": "睡吧。",
         }
+        decisions = resolve_glossary(source, terms, rich_meta={"Alik'r": {"domain": "faction"}})
+        self.assertEqual("required", decisions["Alik'r"].level)
         for name in ("阿里克'尔", "阿里克’尔", "阿里克＇尔"):
             with self.subTest(name=name):
                 translation = (
                     f"放松？{name}人还在外面，我连觉都睡不着。"
                     "替我把他们赶走，我会慢慢让你放松，到最后你会忍不住求我。"
                 )
-                issues = self.checker.check(source, translation, terms)
+                issues = self.assert_missing_glossary(source, translation, decisions)
                 self.assertFalse(self.checker.should_retry(issues), issues)
 
-    def test_accepts_glossary_anchor_with_internal_separators(self):
+    def test_accepts_required_glossary_name_with_internal_separators(self):
+        source = "The Alik'r are outside. I cannot sleep."
         for expected in ("阿里克 尔", "阿里克-尔", "阿里克·尔"):
             with self.subTest(expected=expected):
-                issues = self.checker.check(
-                    "The Alik'r are outside. I cannot sleep.",
-                    f"{expected}人就在外面，我无法入眠。",
-                    {"The Alik'r": expected, "sleep": "睡觉"},
-                )
+                decisions = resolve_glossary(source, {"Alik'r": expected, "sleep": "睡觉"},
+                                             rich_meta={"Alik'r": {"domain": "faction"}})
+                self.assertEqual("required", decisions["Alik'r"].level)
+                issues = self.assert_missing_glossary(source, f"{expected}人就在外面，我无法入眠。", decisions)
                 self.assertFalse(self.checker.should_retry(issues), issues)
 
-    def test_anchor_normalization_does_not_discard_latin_or_numeric_content(self):
-        for expected in ("SKSE插件", "第2阶段", "插 A 件"):
+    def test_required_term_normalization_does_not_discard_latin_or_numeric_content(self):
+        for expected, translation in (("SKSE插件", "插件"), ("第2阶段", "第阶段"), ("插 A 件", "插件")):
             with self.subTest(expected=expected):
-                issues = self.checker.check(
-                    "The plugin can help you sleep.", "插件已进入第阶段，现在可以入眠。",
-                    {"plugin": expected, "sleep": "睡觉"},
-                )
-                self.assertTrue(
-                    any(issue.rule_id == "glossary_anchor_coverage" for issue in issues),
-                    issues,
-                )
+                decisions = resolve_glossary("Plugin", {"Plugin": expected},
+                                             rich_meta={"Plugin": {"domain": "ui"}},
+                                             context_hint={"text_kind": "ui"})
+                self.assert_missing_glossary("Plugin", translation, decisions, f"Plugin -> {expected}")
 
     def test_rejects_missing_opening_tag_with_greater_than_attribute(self):
         source = '<a title="1 > 0">Hello</a>'

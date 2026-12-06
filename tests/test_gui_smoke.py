@@ -24,14 +24,16 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 
-from PyQt6.QtCore import QPoint, Qt
+from PyQt6.QtCore import QItemSelectionModel, QPoint, Qt
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import (
-    QAbstractSpinBox, QApplication, QComboBox, QScrollArea, QTabWidget,
-    QTableWidget, QTableWidgetItem,
+    QAbstractSpinBox, QApplication, QComboBox, QProgressBar, QPushButton,
+    QScrollArea, QTabWidget, QTableWidget, QTableWidgetItem,
 )
 
-from src.gui_main import MainWindow
+from src.gui_main import MainWindow, Worker
+from src.gui_table import TranslationTableView
+from src.i18n import i18n
 
 
 @pytest.fixture(scope="module")
@@ -276,6 +278,78 @@ def test_translate_all_resumes_and_can_explicitly_retranslate(qt_app):
     window.trans_overwrite_existing = types.SimpleNamespace(isChecked=lambda: True)
     rows = [item[0] for item in MainWindow._collect_translation_items(window)]
     assert rows == [0, 1, 2, 3]
+
+
+def test_translate_selected_queues_only_visible_rows_in_shift_selection(qt_app, monkeypatch):
+    table = TranslationTableView()
+    table.resize(800, 280)
+    table.setRowCount(23537)
+    visible_rows = (575, 1974, 5064, 17443, 21080)
+    expected_rows = list(visible_rows[1:])
+    for row in range(table.rowCount()):
+        table.setRowHidden(row, row not in visible_rows)
+    # A hidden row between the endpoints also has translatable text.
+    for row in (*visible_rows, 2000):
+        table.item(row, 1).setText(f"Source {row}")
+    table.show()
+    qt_app.processEvents()
+    first = table.visualRect(table.model().index(expected_rows[0], 1)).center()
+    last = table.visualRect(table.model().index(expected_rows[-1], 1)).center()
+    QTest.mouseClick(table.viewport(), Qt.MouseButton.LeftButton, pos=first)
+    QTest.mouseClick(table.viewport(), Qt.MouseButton.LeftButton,
+                     Qt.KeyboardModifier.ShiftModifier, last)
+
+    logs = []
+    started = []
+    context_rows = []
+
+    def noop(*args):
+        pass
+
+    monkeypatch.setattr(Worker, "start", lambda worker: started.append(worker.items_to_process))
+    window = types.SimpleNamespace(
+        trans_table=table,
+        _translation_task_active=False,
+        _translation_table_loading=lambda: False,
+        _check_index_fingerprint_before_translate=lambda: True,
+        _sync_translation_progress_bar=noop,
+        _build_translation_context=lambda row: context_rows.append(row) or {"row": row},
+        log=logs.append,
+        start_btn=QPushButton(), trans_sel_btn=QPushButton(), stop_btn=QPushButton(),
+        trans_pause_btn=QPushButton(), trans_resume_btn=QPushButton(), progress_bar=QProgressBar(),
+        config_manager=types.SimpleNamespace(get=lambda *args: 1),
+        translator=types.SimpleNamespace(llm_client=types.SimpleNamespace(reload_config=noop)),
+        _handle_translation_progress=noop, update_table_rows=noop, update_table_row=noop,
+        update_table_row_failed=noop, cache_rag_debug_info=noop, on_translation_finished=noop,
+    )
+    MainWindow.translate_selected(window)
+
+    assert started == [[(row, f"Source {row}", {"row": row}) for row in expected_rows]]
+    assert context_rows == expected_rows
+    assert logs == [i18n.t("msg_starting_selected_translation").format(count=4)]
+
+
+def test_status_filter_change_discards_selection_from_hidden_rows(qt_app):
+    table = TranslationTableView()
+    table.setRowCount(8)
+    table.show()
+    qt_app.processEvents()
+    table.selectionModel().select(
+        table.model().index(4, 0),
+        QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows,
+    )
+    assert table.selected_visible_rows() == [4]
+    window = types.SimpleNamespace(
+        active_status_filter="all",
+        trans_table=table,
+        _update_status_filter_bubble_styles=lambda: None,
+        _apply_status_filter=lambda: None,
+        update_translate_buttons_enabled=lambda: None,
+    )
+
+    MainWindow._set_active_status_filter(window, "success")
+
+    assert table.selected_visible_rows() == []
 
 
 def test_selected_cache_clear_does_not_request_global_clear():

@@ -70,6 +70,56 @@ class PromptBudgetTests(unittest.TestCase):
                 self.assertTrue(lines[-1].startswith("格式锚点"))
                 self.assertIn("JSON", lines[-1])
 
+    def test_system_prompts_translate_discussed_terms_without_added_commentary(self):
+        for style in ("default", "nsfw"):
+            paragraphs = self.prompts.get(
+                f"translator.system_prompts.{style}", [])
+            text = "\n".join(paragraphs)
+            for token in (
+                "定义、命名、比较、讨论中的普通词也用自然中文进入正文",
+                "不保留英文再加括注",
+                "不在中文后附英文原词",
+                "不添译者注、词义说明、双语对照或备选",
+                "不把正文改成词典",
+                "保留原文已有的说明、括注、歧义、缩写和标记信息，不借此删减",
+            ):
+                with self.subTest(style=style, token=token):
+                    self.assertIn(token, text)
+            with self.subTest(style=style, anchor=True):
+                self.assertIn("translation 字段只含目标语言正文", paragraphs[-1])
+
+    def test_commentary_retry_preserves_source_explanations_and_format(self):
+        text = self.prompts.get("translator.retry.commentary", "")
+        for token in (
+            "英文原词加括注",
+            "中文后附英文原词",
+            "自加译者说明",
+            "定义、命名、比较、讨论中的普通词自然译入中文正文",
+            "只去掉自加的译者注、词义说明、双语对照和备选",
+            "不把正文改成词典",
+            "保留源文原有解释、括注、歧义、缩写和标记信息",
+            "保持事实、语气和格式",
+            "不机械删括号",
+            "translation 字段只含目标语言正文",
+            '仅输出 JSON：{"translation":"..."}',
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, text)
+        self.assertNotIn(" → ", text)
+
+    def test_related_retries_do_not_replace_residue_with_added_explanations(self):
+        for kind in ("generic", "untranslated", "fragment_retention"):
+            text = self.prompts.get(f"translator.retry.{kind}", "")
+            for token in (
+                "普通词直接译入正文",
+                "不保留英文再加括注或在中文后附英文原词",
+                "不添译者说明",
+                "保留源文原有解释、括注、歧义、缩写和标记信息",
+                "不机械删括号",
+            ):
+                with self.subTest(kind=kind, token=token):
+                    self.assertIn(token, text)
+
     def test_prompts_do_not_embed_bilingual_translation_examples(self):
         # The user removed the 原文 → 译文 example paragraphs: the rules are
         # already operational and the examples were redundant prompt weight.
@@ -208,6 +258,29 @@ class PromptBudgetTests(unittest.TestCase):
                     context_hint={"text_kind": "ui"},
                 )
                 self.assertLessEqual(len(system) + len(user), limit)
+
+    def test_tiny_glossary_budget_keeps_required_terms_in_single_and_batch(self):
+        class TinyGlossaryBudget(_Config):
+            def get(self, section, key, default=None):
+                if (section, key) == ("rag", "glossary_context_max_chars"):
+                    return 1
+                return default
+
+        builder = PromptBuilder(self.prompts, TinyGlossaryBudget())
+        source = "Go to Whiterun and find the watch."
+        terms = {"Whiterun": "白漫城", "Watch": "腕表"}
+        meta = {"Whiterun": {"domain": "location"}}
+        prompts = (
+            builder.build(source, terms, rich_meta=meta),
+            builder.build_batch([{"id": 0, "text": source, "matched_terms": terms,
+                                  "rich_meta": meta}]),
+        )
+        for mode, (_, user) in zip(("single", "batch"), prompts):
+            with self.subTest(mode=mode):
+                packet = user.split("<<<GLOSSARY_DATA>>>", 1)[1].split("<<<END_GLOSSARY_DATA>>>", 1)[0]
+                self.assertIn("必用术语", packet)
+                self.assertIn("Whiterun -> 白漫城", packet)
+                self.assertNotIn("Watch -> 腕表", packet)
 
 
 if __name__ == "__main__":

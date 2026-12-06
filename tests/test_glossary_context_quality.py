@@ -68,22 +68,24 @@ class GlossaryContextQualityTests(unittest.TestCase):
         self.assertNotIn("Damage Health", context)
         self.assertNotIn("生命减损", context)
 
-    def test_filter_keeps_proper_names_and_multi_word_terms(self):
+    def test_typed_name_is_required_and_exact_multi_word_example_is_advisory(self):
         context = self.builder.build_glossary_context(
             "Whiterun",
             {"Whiterun": "白漫城"},
-            rich_meta={"Whiterun": {"domain": "word_of_power"}},
-            context_hint={"text_kind": "ui"},
+            rich_meta={"Whiterun": {"domain": "location"}},
+            context_hint={"record_type": "CELL", "field_type": "FULL"},
         )
+        self.assertIn("必用术语", context)
         self.assertIn("Whiterun -> 白漫城", context)
 
         multi = self.builder.build_glossary_context(
             "The last king of the Ayleids",
             {"The last king of the Ayleids": "艾雷德人的末代国王"},
-            rich_meta={"The last king of the Ayleids": {"domain": "book"}},
-            context_hint={"text_kind": "ui"},
+            context_hint={"text_kind": "book"},
         )
         self.assertIn("艾雷德人的末代国王", multi)
+        self.assertIn("整条译例参考", multi)
+        self.assertNotIn("必用术语", multi)
 
     def test_filter_is_scoped_to_short_ui_like_sources(self):
         # Dialogue may legitimately discuss health; the filter must not apply.
@@ -108,7 +110,7 @@ class GlossaryContextQualityTests(unittest.TestCase):
         )
         self.assertIn("Health -> 生命", context)
 
-    def test_full_source_match_is_marked_and_listed_first(self):
+    def test_full_source_example_is_advisory_and_listed_before_background(self):
         term = "Wait 24 hours for the renovations to finish"
         context = self.builder.build_glossary_context(
             term,
@@ -122,7 +124,9 @@ class GlossaryContextQualityTests(unittest.TestCase):
         first_term_line = next(
             line for line in context.splitlines() if line.startswith("- "))
         self.assertTrue(first_term_line.startswith(f"- {term} ->"))
-        self.assertIn("整句命中，直接采用", first_term_line)
+        self.assertIn("仅在语境相符时参考", first_term_line)
+        self.assertIn("- Harvest -> 收获", context)
+        self.assertNotIn("必用术语", context)
 
     def test_long_exact_memory_is_kept_whole_even_over_budget(self):
         builder = PromptBuilder(PromptManager(), _Config({
@@ -139,7 +143,8 @@ class GlossaryContextQualityTests(unittest.TestCase):
                 context = builder.build_glossary_context(
                     source, matched, reference_terms=references,
                 )
-                self.assertIn(f"{source} -> {translation}（整句命中，直接采用）", context)
+                self.assertIn(f"{source} -> {translation}（整条译例，仅在语境相符时参考）", context)
+                self.assertNotIn("必用术语", context)
                 self.assertNotIn("- Whiterun ->", context)
                 self.assertNotIn("Whiterun Hold", context)
                 self.assertTrue(context.endswith("<<<END_GLOSSARY_DATA>>>"))
@@ -157,14 +162,15 @@ class GlossaryContextQualityTests(unittest.TestCase):
             self.assertEqual(1, user.count("<<<END_GLOSSARY_DATA>>>"))
             self.assertEqual(1, user.count("<<<END_SOURCE_TEXT>>>"))
 
-    def test_ui_domain_filter_does_not_drop_exact_sentence_memory(self):
+    def test_ui_sentence_memory_is_advisory_and_unrelated_fragment_is_excluded(self):
         source = "Restore 20 points of Health."
         context = self.builder.build_glossary_context(
             source, {source: "恢复20点生命值。", "Health": "生命"},
             rich_meta={term: {"domain": "word_of_power"} for term in (source, "Health")},
             context_hint={"text_kind": "ui"},
         )
-        self.assertIn(f"{source} -> 恢复20点生命值。（整句命中，直接采用", context)
+        self.assertIn(f"{source} -> 恢复20点生命值。（整条译例，仅在语境相符时参考", context)
+        self.assertNotIn("必用术语", context)
         self.assertNotIn("- Health ->", context)
 
     def test_common_action_inflections_are_grounded_without_stemming_names(self):
@@ -172,10 +178,12 @@ class GlossaryContextQualityTests(unittest.TestCase):
             "Sneaking restores stamina for a Nord warrior wearing Fortified armor.",
             {"Sneak": "潜行", "Fortify": "强化"},
         )
-        self.assertIn("术语（默认译名", context)
+        self.assertIn("背景参考", context)
         self.assertIn("Sneak -> 潜行", context)
         self.assertIn("Fortify -> 强化", context)
-        self.assertNotIn("背景参考", context)
+        self.assertNotIn("必用术语", context)
+        self.assertTrue(self.builder._term_appears_in_source("Sneak", "Sneaking restores stamina."))
+        self.assertTrue(self.builder._term_appears_in_source("Fortify", "Fortified armor"))
         for term, source in (
             ("Nord", "Nordic ruins"), ("Serana", "seranaing"),
             ("Restore", "restoreing"), ("Sneak", "unsneaking"),

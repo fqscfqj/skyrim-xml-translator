@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 from src.prompt.prompt_manager import PromptManager
+from src.translation.glossary_applicability import resolve_glossary
 from src.translation.prompt_builder import PromptBuilder
 from src.translation.quality_checker import QualityChecker, is_model_refusal
 from src.translation.response_parser import ResponseParser
@@ -258,12 +259,13 @@ class GlossaryConsistencyTests(unittest.TestCase):
     def setUp(self):
         self.checker = QualityChecker()
 
-    def test_residual_glossary_term_is_error(self):
+    def test_residual_required_glossary_term_is_error(self):
+        source = "The follower named Dragon attacks the village."
+        decisions = resolve_glossary(source, {"Dragon": "龙"},
+                                     rich_meta={"Dragon": {"domain": "npc"}})
+        self.assertEqual("required", decisions["Dragon"].level)
         issues = self.checker.check(
-            "The dragon attacks the village.",
-            "The Dragon attacks the village.",
-            matched_terms={"Dragon": "龙"},
-            target_lang="zh",
+            source, "名叫Dragon的随从向村庄发起了攻击。", glossary_decisions=decisions,
         )
         fragment = [i for i in issues if i.rule_id == "glossary_fragment"]
 
@@ -272,37 +274,35 @@ class GlossaryConsistencyTests(unittest.TestCase):
         self.assertIn("Dragon", fragment[0].fragments)
 
     def test_quoted_glossary_mention_is_allowed(self):
+        source = "The follower named Dragon is a myth."
+        decisions = resolve_glossary(source, {"Dragon": "龙"},
+                                     rich_meta={"Dragon": {"domain": "npc"}})
+        self.assertEqual("required", decisions["Dragon"].level)
         issues = self.checker.check(
-            "The dragon is a myth.",
-            "“Dragon”这个词在这里只是引述。",
-            matched_terms={"Dragon": "龙"},
-            target_lang="zh",
+            source, "名叫龙的随从是个传说，书里写作“Dragon”。", glossary_decisions=decisions,
         )
         self.assertFalse(
-            any(i.rule_id == "glossary_fragment" and i.severity == "error"
-                for i in issues), issues)
+            any(i.rule_id.startswith("glossary_") for i in issues), issues)
 
-    def test_common_ui_glossary_term_is_not_forced(self):
+    def test_common_ui_glossary_term_is_not_forced_in_prose(self):
+        source = "Restore health over time."
+        decisions = resolve_glossary(source, {"Health": "生命值"},
+                                     rich_meta={"Health": {"domain": "ui"}})
+        self.assertEqual("excluded", decisions["Health"].level)
         issues = self.checker.check(
-            "Restore health over time.",
-            "随时间恢复 Health。",
-            matched_terms={"Health": "生命值"},
-            target_lang="zh",
+            source, "随时间恢复 Health。", glossary_decisions=decisions,
         )
         self.assertFalse(
-            any(i.rule_id == "glossary_fragment" and i.severity == "error"
-                for i in issues), issues)
+            any(i.rule_id.startswith("glossary_") for i in issues), issues)
 
-    def test_keep_original_glossary_term_is_not_forced(self):
-        issues = self.checker.check(
-            "Install SKSE first.",
-            "请先安装 SKSE。",
-            matched_terms={"SKSE": "SKSE"},
-            target_lang="zh",
-        )
+    def test_required_keep_original_glossary_term_is_not_residue(self):
+        decisions = resolve_glossary("SKSE", {"SKSE": "SKSE"},
+                                     rich_meta={"SKSE": {"domain": "ui"}},
+                                     context_hint={"text_kind": "ui"})
+        self.assertEqual("required", decisions["SKSE"].level)
+        issues = self.checker.check("SKSE", "SKSE", glossary_decisions=decisions)
         self.assertFalse(
-            any(i.rule_id == "glossary_fragment" and i.severity == "error"
-                for i in issues), issues)
+            any(i.rule_id.startswith("glossary_") for i in issues), issues)
 
     def test_glossary_output_is_escaped_data_block(self):
         builder = PromptBuilder(PromptManager(), _DummyConfig())
@@ -425,13 +425,14 @@ class PromptTextTests(unittest.TestCase):
         self.assertIn("不因文本是对白就新增引号", system)
         self.assertIn("外层引号、括号", system)
 
-    def test_glossary_instruction_is_single_strict_rule(self):
+    def test_glossary_instruction_limits_strict_rules_to_required_entries(self):
         prompts = PromptManager()
         instruction = prompts.get("translator.glossary_instruction_append", "")
 
-        self.assertIn("默认译名", instruction)
-        self.assertIn("应全篇采用", instruction)
-        self.assertNotIn("仅是候选约束", instruction)
+        self.assertIn("只对标为必用术语的条目采用固定译名", instruction)
+        self.assertIn("禁用译名", instruction)
+        self.assertIn("整条译例", instruction)
+        self.assertIn("只作参考", instruction)
 
     def test_desc_records_map_to_document_profile(self):
         from src.translation.style_profiles import StyleProfileResolver

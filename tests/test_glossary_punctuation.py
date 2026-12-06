@@ -10,6 +10,7 @@ import numpy as np
 
 from src.rag.glossary_manager import GlossaryManager
 from src.rag.search import RAGSearcher
+from src.translation.glossary_applicability import resolve_glossary
 from src.translation.prompt_builder import PromptBuilder
 from src.translation.quality_checker import QualityChecker
 from src.translation.translator import Translator
@@ -20,6 +21,8 @@ NAME = "\u6b4c\u5c14\u6735"
 GOOD = "\u6211\u4eec\u80fd\u804a\u804a\u6b4c\u5c14\u6735\u5417\uff1f"
 BAD = "\u6211\u4eec\u80fd\u804a\u804a\u6b4c\u5c14\u6735\uff01\u5417\uff1f"
 ENTRIES = {"Gerdur!": NAME + "\uff01", "Gerdur": NAME, "Gerdur...": NAME + "\u2026\u2026"}
+ENTITY_META = {"Gerdur": {"domain": "npc"}}
+REQUIRED_HEADING = "\u5fc5\u7528\u672f\u8bed\uff08"
 
 
 class _Config:
@@ -58,7 +61,8 @@ def _manager(entries, config):
     manager = object.__new__(GlossaryManager)
     manager.config = config
     manager.glossary = dict(entries)
-    manager.rich_meta = {}
+    manager.rich_meta = {manager.normalize_term_key(term): meta for term, meta in ENTITY_META.items()
+                         if term in entries}
     manager.rebuild_lookup()
     return manager
 
@@ -80,7 +84,7 @@ def _translator(searcher, llm):
         config=searcher.config,
         glossary=searcher.glossary_manager.glossary,
         get_glossary_fingerprint=searcher.glossary_manager.get_content_fingerprint,
-        get_rich_meta=lambda term: {},
+        get_rich_meta=searcher.glossary_manager.get_rich_meta,
         search_terms=searcher.search,
         extract_keywords=lambda *args, **kwargs: (["Gerdur"], {"result_source": "cache"}),
     )
@@ -127,7 +131,7 @@ class GlossaryPunctuationSearchTests(unittest.TestCase):
             context = PromptBuilder(SimpleNamespace(get=lambda key, default=None: default), searcher.config).build_glossary_context(
                 SOURCE, matches, reference_terms=entries)
             self.assertIn(term + " -> " + NAME + "\uff01", context)
-            self.assertNotIn("\u672f\u8bed\uff08\u9ed8\u8ba4\u8bd1\u540d", context)
+            self.assertNotIn(REQUIRED_HEADING, context)
 
     def test_normalized_full_source_does_not_authorize_other_punctuation(self):
         searcher = _searcher({"Gerdur!": NAME + "\uff01"}, vector=False)
@@ -156,22 +160,29 @@ class GlossaryPunctuationPromptTests(unittest.TestCase):
         context = self.builder.build_glossary_context(SOURCE, {"Gerdur!": NAME + "\uff01"})
         self.assertIn("Gerdur! -> " + NAME + "\uff01", context)
         self.assertNotIn("- Gerdur ->", context)
-        self.assertNotIn("\u672f\u8bed\uff08\u9ed8\u8ba4\u8bd1\u540d", context)
+        self.assertNotIn(REQUIRED_HEADING, context)
         self.assertFalse(self.builder._term_appears_in_source("Gerdur!", SOURCE))
 
-    def test_complete_punctuated_source_is_valid_default_pair(self):
-        context = self.builder.build_glossary_context("Gerdur!", {"Gerdur!": NAME + "\uff01"})
+    def test_complete_punctuated_dialogue_is_an_intact_reference_pair(self):
+        context = self.builder.build_glossary_context(
+            "Gerdur!", {"Gerdur!": NAME + "\uff01"}, rich_meta={"Gerdur!": {"domain": "dialogue"}},
+            context_hint={"text_kind": "dialogue"},
+        )
         self.assertIn("Gerdur! -> " + NAME + "\uff01", context)
-        self.assertIn("\u672f\u8bed\uff08\u9ed8\u8ba4\u8bd1\u540d", context)
+        self.assertIn("\u6574\u6761\u8bd1\u4f8b\u53c2\u8003", context)
+        self.assertNotIn(REQUIRED_HEADING, context)
 
     def test_single_and_batch_prompts_keep_clean_entity_mapping(self):
         matches = {"Gerdur": NAME}
         for batch in (False, True):
             with self.subTest(batch=batch):
                 if batch:
-                    _, prompt = self.builder.build_batch([{"id": 0, "text": SOURCE, "matched_terms": matches}])
+                    _, prompt = self.builder.build_batch([
+                        {"id": 0, "text": SOURCE, "matched_terms": matches, "rich_meta": ENTITY_META},
+                    ])
                 else:
-                    _, prompt = self.builder.build(SOURCE, matches)
+                    _, prompt = self.builder.build(SOURCE, matches, rich_meta=ENTITY_META)
+                self.assertIn(REQUIRED_HEADING, prompt)
                 self.assertIn("Gerdur -> " + NAME, prompt)
                 self.assertNotIn(NAME + "\uff01", prompt)
 
@@ -181,9 +192,14 @@ class GlossaryPunctuationQualityTests(unittest.TestCase):
         self.checker = QualityChecker()
 
     def test_reported_glossary_contamination_is_retryable(self):
-        issues = self.checker.check(SOURCE, BAD, {"Gerdur": NAME})
+        matches = {"Gerdur": NAME}
+        decisions = resolve_glossary(SOURCE, matches, rich_meta=ENTITY_META)
+        issues = self.checker.check(SOURCE, BAD, glossary_decisions=decisions)
         self.assertTrue(any(issue.rule_id == "glossary_punctuation" for issue in issues), issues)
         self.assertTrue(self.checker.should_retry(issues))
+        references = resolve_glossary(SOURCE, matches)
+        issues = self.checker.check(SOURCE, BAD, glossary_decisions=references)
+        self.assertFalse(any(issue.rule_id == "glossary_punctuation" for issue in issues), issues)
 
     def test_normal_localization_and_source_emphasis_remain_allowed(self):
         cases = ((SOURCE, GOOD, {"Gerdur": NAME}), ("Gerdur!", NAME + "\uff01", {"Gerdur!": NAME + "\uff01"}),
@@ -192,19 +208,25 @@ class GlossaryPunctuationQualityTests(unittest.TestCase):
                  ("Hello.", "\u4f60\u597d\uff01", {}))
         for source, translation, matches in cases:
             with self.subTest(source=source):
-                self.assertFalse(any(issue.rule_id == "glossary_punctuation" for issue in self.checker.check(source, translation, matches)))
+                decisions = resolve_glossary(source, matches, rich_meta=ENTITY_META)
+                if "Gerdur" in matches:
+                    self.assertEqual("required", decisions["Gerdur"].level)
+                issues = self.checker.check(source, translation, glossary_decisions=decisions)
+                self.assertFalse(any(issue.rule_id == "glossary_punctuation" for issue in issues), issues)
 
     def test_bad_candidate_retries_then_corrects_without_polluting_cache(self):
         searcher = _searcher()
         llm = _LLM(BAD, GOOD)
         translator = _translator(searcher, llm)
-        result = translator.translate_text(SOURCE, use_rag=True, max_retries=1)
+        result, debug = translator.translate_text(
+            SOURCE, use_rag=True, max_retries=1, return_debug_info=True)
         self.assertEqual(GOOD, result)
         self.assertEqual(2, len(llm.calls))
         self.assertIn("glossary_punctuation", llm.calls[1][-1]["content"])
         self.assertIn("- Gerdur -> " + NAME, llm.calls[0][1]["content"])
         self.assertNotIn(NAME + "\uff01", llm.calls[0][1]["content"])
         self.assertEqual({"Gerdur": NAME}, translator.get_last_rag_debug_info()["matched_terms"])
+        self.assertEqual({"Gerdur": NAME}, debug["required_terms"])
         result = translator.translate_text(SOURCE, use_rag=True, max_retries=0)
         self.assertEqual(GOOD, result)
         self.assertEqual(2, len(llm.calls))
@@ -213,8 +235,9 @@ class GlossaryPunctuationQualityTests(unittest.TestCase):
         translator = _translator(_searcher(), _LLM(BAD))
         with self.assertRaisesRegex(RuntimeError, "format"):
             translator.translate_text(SOURCE, use_rag=True, max_retries=0)
+        decisions = resolve_glossary(SOURCE, {"Gerdur": NAME}, rich_meta=ENTITY_META)
         rejected, issues = translator._evaluate_cached_translation(
-            source=SOURCE, translation=BAD, target_lang="zh", matched_terms={"Gerdur": NAME})
+            source=SOURCE, translation=BAD, target_lang="zh", glossary_decisions=decisions)
         self.assertTrue(rejected)
         self.assertFalse(translator._should_cache_translation(SOURCE, BAD, issues))
         current = translator._translation_policy_fingerprint(use_rag=True)

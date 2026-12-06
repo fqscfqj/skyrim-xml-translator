@@ -4347,8 +4347,10 @@ class MainWindow(QMainWindow):
 
     def _set_active_status_filter(self, status: str) -> None:
         self.active_status_filter = status or "all"
+        self.trans_table.clearSelection()
         self._update_status_filter_bubble_styles()
         self._apply_status_filter()
+        self.update_translate_buttons_enabled()
 
     def _on_status_filter_bubble_clicked(self, status: str) -> None:
         next_status = "all" if status == self.active_status_filter and status != "all" else status
@@ -5375,7 +5377,7 @@ class MainWindow(QMainWindow):
         self.rag_glossary_context_max_chars.setValue(self.config_manager.get("rag", "glossary_context_max_chars", 4000))
         self.rag_glossary_context_max_chars.setToolTip(i18n.t(
             "tooltip_rag_glossary_context_max_chars",
-            "Maximum glossary context characters injected into prompts; 0 disables truncation."
+            "Glossary context character budget; required terms and exact examples are kept whole. 0 disables trimming."
         ))
         expert_layout.addRow(i18n.t("label_rag_glossary_context_max_chars", "Glossary context max chars:"), self.rag_glossary_context_max_chars)
 
@@ -5384,7 +5386,7 @@ class MainWindow(QMainWindow):
             "rag", "glossary_domain_filter_enabled", True)))
         self.rag_glossary_domain_filter_enabled.setToolTip(i18n.t(
             "tooltip_rag_glossary_domain_filter_enabled",
-            "Drop glossary defaults for short UI words that came from an unrelated record type."
+            "Hide glossary candidates with incompatible domains. Turning this off shows them only as optional references."
         ))
         expert_layout.addRow(
             i18n.t("label_rag_glossary_domain_filter_enabled", "Filter unrelated glossary domains:"),
@@ -6454,17 +6456,12 @@ class MainWindow(QMainWindow):
         # Enable/disable clear buttons based on table content/selection
         has_rows = self.trans_table.rowCount() > 0
         self.clear_all_btn.setEnabled(has_rows)
-        has_selection = len(self.trans_table.selectedItems()) > 0
-        self.clear_sel_btn.setEnabled(has_selection)
-        
-        # Enable visualize RAG button only if exactly one row is selected and it has translation
-        selected_rows = set()
-        for item in self.trans_table.selectedItems():
-            selected_rows.add(item.row())
+        selected_rows = self.trans_table.selected_visible_rows(limit=2)
+        self.clear_sel_btn.setEnabled(bool(selected_rows))
         
         can_visualize = False
         if len(selected_rows) == 1:
-            row = list(selected_rows)[0]
+            row = selected_rows[0]
             source_item = self.trans_table.item(row, 1)
             dest_item = self.trans_table.item(row, 2)
             if source_item and dest_item and source_item.text() and dest_item.text():
@@ -6651,6 +6648,7 @@ class MainWindow(QMainWindow):
         self.stop_btn.setEnabled(False)
         self.trans_pause_btn.setEnabled(False)
         self.trans_resume_btn.setEnabled(False)
+        self.update_translate_buttons_enabled()
         self._sync_translation_progress_bar()
         self.log(i18n.t("msg_task_finished"))
 
@@ -7343,12 +7341,20 @@ class MainWindow(QMainWindow):
                      module='gui_main', func='translate_selected')
             return
 
-        selected_rows = set()
-        for item in self.trans_table.selectedItems():
-            selected_rows.add(item.row())
-        
+        selected_rows = self.trans_table.selected_visible_rows()
         if not selected_rows:
             QMessageBox.warning(self, i18n.t("title_warning"), i18n.t("msg_no_items_selected"))
+            return
+
+        items_to_process = []
+        for row in selected_rows:
+            source_item = self.trans_table.item(row, 1)
+            if source_item is not None:
+                source = source_item.text()
+                if source.strip():
+                    items_to_process.append((row, source, self._build_translation_context(row)))
+        if not items_to_process:
+            self.log(i18n.t("msg_nothing_to_translate"))
             return
 
         # Check vector index fingerprint before starting
@@ -7363,14 +7369,7 @@ class MainWindow(QMainWindow):
         self.stop_receiving_results = False  # Reset flag when starting new translation
         self.progress_bar.setValue(0)
         self._sync_translation_progress_bar()
-        self.log(i18n.t("msg_starting_selected_translation").format(count=len(selected_rows)))
-
-        items_to_process = []
-        for row in selected_rows:
-            source_item = self.trans_table.item(row, 1)
-            if source_item and source_item.text():
-                context_hint = self._build_translation_context(row)
-                items_to_process.append((row, source_item.text(), context_hint))
+        self.log(i18n.t("msg_starting_selected_translation").format(count=len(items_to_process)))
 
         num_threads = self.config_manager.get("threads", "translation", 8)
         self.translator.llm_client.reload_config()  # Reinitialize HTTP clients in case they were closed
@@ -7444,10 +7443,7 @@ class MainWindow(QMainWindow):
                      module='gui_main', func='clear_selected_translations')
             return
 
-        selected_rows = set()
-        for item in self.trans_table.selectedItems():
-            selected_rows.add(item.row())
-
+        selected_rows = self.trans_table.selected_visible_rows()
         if not selected_rows:
             QMessageBox.information(self, i18n.t("title_info"), i18n.t("msg_no_items_selected"))
             return
@@ -7474,7 +7470,7 @@ class MainWindow(QMainWindow):
                 if node is not None:
                     self.current_processor.update_dest(node, "", overwrite=True)
         self.trans_table.blockSignals(False)
-        self._apply_status_filter()
+        self.update_translate_buttons_enabled()
         self._clear_translation_caches(selected_source_texts)
         log_emit(
             self.log,
@@ -7502,15 +7498,13 @@ class MainWindow(QMainWindow):
         """可视化显示选中行的RAG处理过程"""
         if not _window_rag_ready(self):
             return
-        selected_rows = set()
-        for item in self.trans_table.selectedItems():
-            selected_rows.add(item.row())
+        selected_rows = self.trans_table.selected_visible_rows(limit=2)
         
         if len(selected_rows) != 1:
             QMessageBox.warning(self, i18n.t("title_error"), i18n.t("msg_no_row_selected"))
             return
         
-        row = list(selected_rows)[0]
+        row = selected_rows[0]
         source_item = self.trans_table.item(row, 1)
         dest_item = self.trans_table.item(row, 2)
         
@@ -7533,4 +7527,3 @@ class MainWindow(QMainWindow):
             self, original_text, translated_text, self.translator,
             cached_debug_info, context_hint=self._build_translation_context(row))
         dialog.exec()
-

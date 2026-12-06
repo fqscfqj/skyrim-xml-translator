@@ -418,7 +418,7 @@ class PromptBuilderStyleProfileTests(unittest.TestCase):
         self.assertIn("共享世界观规则", system_prompt)
         self.assertIn("成人内容规则", system_prompt)
         self.assertIn("成人对话规则", system_prompt)
-        self.assertLess(user_prompt.index("术语表"), user_prompt.index("原文："))
+        self.assertLess(user_prompt.index("<<<GLOSSARY_DATA>>>"), user_prompt.index("原文："))
         self.assertIn("<<<GLOSSARY_DATA>>>", user_prompt)
         self.assertIn("<<<END_GLOSSARY_DATA>>>", user_prompt)
         self.assertIn("原文：Speak, traveler.", user_prompt)

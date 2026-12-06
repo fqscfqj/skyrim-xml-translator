@@ -7,12 +7,14 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Optional
 
+from src.translation.glossary_applicability import GlossaryDecision, required_entries
 from src.translation.text_analyzer import TextAnalyzer
 
 
 class QualityIssueType(Enum):
     UNTRANSLATED = "untranslated"
     REFUSAL = "refusal"
+    COMMENTARY = "commentary"
     FORMAT_VIOLATION = "format"
     PLACEHOLDER_MISMATCH = "placeholder"
 
@@ -155,6 +157,27 @@ class QualityChecker:
     _PROPER_NOUN_TOKEN_RE = re.compile(r"^[A-Z][a-z'\-]+$")
     _UPPER_ACRONYM_RE = re.compile(r"\b[A-Z]{2,}(?:[A-Z0-9]{0,4})\b")
     _LATIN_SPAN_RE = re.compile(r"[A-Za-z]+(?:[ '\-][A-Za-z]+)*")
+    _PARENTHETICAL_RE = re.compile(r"\([^()（）\r\n]+\)|（[^()（）\r\n]+）")
+    _COMMENTARY_MARKERS = (
+        (re.compile(r"(?:译者[注按]|译注|翻译说明|翻译注释)\s*[:：]"),
+         re.compile(r"translator['’]?s?\s+(?:note|comment)|translation\s+note|译者[注按]|译注|翻译说明|翻译注释", re.I)),
+        (re.compile(r"^\s*(?:以下(?:是|为)(?:最终)?(?:翻译|译文)|(?:参考|最终)?译文|翻译结果)\s*[:：]"),
+         re.compile(r"\btranslat\w*\b|译文|翻译", re.I)),
+        (re.compile(r"(?:^|[。！？\n（(])\s*(?:注|注释|说明)\s*[:：]"),
+         re.compile(r"(?:^|[.!?\n(])\s*(?:note|annotation|explanation)\s*[:：]|(?:注|注释|说明)\s*[:：]", re.I)),
+    )
+    _TERM_DISCUSSION_AFTER_RE = re.compile(
+        r"^[\s\"'“”‘’]*(?:"
+        r"(?:denotes|connotes)\b|"
+        r"is\s+(?:an?\s+)?(?:(?:visual|informal|formal|colloquial)\s+)?"
+        r"(?:metaphor|adjective|synonym|euphemism|expression|term|word)\b)", re.I)
+    _TERM_DISCUSSION_BEFORE_RE = re.compile(
+        r"\b(?:word|term|adjective|expression|phrase)\s+[\"'“”‘’]?$", re.I)
+    _TERM_SPELLING_AFTER_RE = re.compile(
+        r"^[\s\"'“”‘’]*(?:is\s+(?:spell(?:ed|t)|written|capitalized)\b|"
+        r"(?:starts|ends|begins)\s+with\b|"
+        r"(?:has|contains)\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)"
+        r"\s+(?:letters|characters)\b)", re.I)
     # Q-43: script gate works for every supported target language, not only
     # CJK.  Latin covers the accented ranges used by fr/de/es/it/pt/pl/tr.
     _LATIN_SCRIPT_RE = re.compile(r"[A-Za-z\u00c0-\u024f\u1e00-\u1eff]")
@@ -220,9 +243,12 @@ class QualityChecker:
               reference_id: Optional[str] = None,
               target_lang: str = "zh",
               strict_format_whitespace: bool = True,
-              whitespace_policy: Optional[str] = None,
-              rich_meta: Optional[dict] = None) -> list[QualityIssue]:
-        """Run quality checks and return a list of issues."""
+              whitespace_policy: Optional[str] = None, *,
+              glossary_decisions: Optional[dict[str, GlossaryDecision]] = None) -> list[QualityIssue]:
+        """Run quality checks; only resolved required entries can enforce glossary usage."""
+        required = required_entries(glossary_decisions)
+        required_terms = {term: entry.translation for term, entry in required.items()}
+        expected_terms = required_terms if glossary_decisions is not None else matched_terms
         issues: list[QualityIssue] = []
         source_text = "" if source is None else str(source)
         translation_text = "" if translation is None else str(translation)
@@ -263,24 +289,25 @@ class QualityChecker:
             translation_text,
             reference_id=reference_id,
             target_lang=target_lang,
-            matched_terms=matched_terms,
+            matched_terms=expected_terms,
         )
         if issue:
             issues.append(issue)
 
-        # Layer 2: Untranslated glossary fragments
-        frag_issue = self._check_untranslated_fragments(source_text, translation_text, matched_terms)
+        issues.extend(self._check_added_commentary(
+            source_text, translation_text, expected_terms, target_lang=target_lang))
+
+        # Layer 2: Only explicit contextual requirements may reject an output.
+        frag_issue = self._check_untranslated_fragments(source_text, translation_text, required_terms)
         if frag_issue:
             issues.append(frag_issue)
 
-        anchor_issue = self._check_glossary_anchor_coverage(
-            source_text, translation_text, matched_terms, target_lang=target_lang,
-        )
-        if anchor_issue:
-            issues.append(anchor_issue)
+        missing = self._check_required_glossary_terms(translation_text, required_terms)
+        if missing:
+            issues.append(missing)
 
-        # R-30: glossary rich metadata is consumed by quality as well as prompt.
-        forbidden_issue = self._check_forbidden_terms(translation_text, rich_meta)
+        forbidden_issue = self._check_forbidden_terms(
+            translation_text, {term: entry.meta for term, entry in required.items()})
         if forbidden_issue:
             issues.append(forbidden_issue)
 
@@ -303,7 +330,7 @@ class QualityChecker:
         issues.extend(format_issues)
 
         punctuation_issue = self._check_glossary_punctuation(
-            source_text, translation_text, matched_terms)
+            source_text, translation_text, required_terms)
         if punctuation_issue:
             issues.append(punctuation_issue)
 
@@ -322,15 +349,92 @@ class QualityChecker:
 
     def get_retry_context(self, issues: list[QualityIssue]) -> dict:
         """Build context for retry prompt based on detected issues."""
-        context: dict = {"issue_types": [], "fragments": [], "details": []}
+        context: dict = {"issue_types": [], "fragments": [], "details": [], "rule_ids": []}
         for issue in issues:
             context["issue_types"].append(issue.issue_type.value)
             context["fragments"].extend(issue.fragments)
             detail = issue.details
             if issue.rule_id:
+                context["rule_ids"].append(issue.rule_id)
                 detail = f"[{issue.rule_id}] {detail}"
             context["details"].append(detail)
         return context
+
+    def _check_added_commentary(
+            self, source: str, translation: str,
+            matched_terms: Optional[dict], target_lang: str) -> list[QualityIssue]:
+        if not (target_lang or "").strip().lower().startswith("zh"):
+            return []
+        source_plain = self._text_analyzer.strip_markup_and_placeholders(source)
+        translation_plain = self._text_analyzer.strip_markup_and_placeholders(translation)
+        source_visible = self._WHITESPACE_RE.sub(" ", source_plain).strip()
+        translation_visible = self._WHITESPACE_RE.sub(" ", translation_plain).strip()
+        issues: list[QualityIssue] = []
+        markers = [
+            match.group(0).strip()
+            for target_pattern, source_pattern in self._COMMENTARY_MARKERS
+            if not source_pattern.search(source_plain)
+            for match in target_pattern.finditer(translation_plain)
+        ]
+        if markers:
+            issues.append(QualityIssue(
+                QualityIssueType.COMMENTARY, "error",
+                f"Translator commentary absent from source: {markers[:8]}",
+                "added_commentary", list(dict.fromkeys(markers)),
+            ))
+
+        source_parens = list(self._PARENTHETICAL_RE.finditer(source_visible))
+        target_parens = list(self._PARENTHETICAL_RE.finditer(translation_visible))
+        # Source asides may move next to a retained name without adding a gloss.
+        if len(target_parens) <= len(source_parens):
+            return issues
+        source_gloss_terms: set[str] = set()
+        for item in source_parens:
+            source_gloss_terms.update(
+                span.group(0).strip().casefold()
+                for span in self._LATIN_SPAN_RE.finditer(item.group(0)))
+            prefix = source_visible[max(0, item.start() - 160):item.start()].rstrip(" \t\"'“”‘’")
+            preceding = list(self._LATIN_SPAN_RE.finditer(prefix))
+            if preceding and preceding[-1].end() == len(prefix):
+                words = preceding[-1].group(0).split()
+                source_gloss_terms.update(
+                    " ".join(words[index:]).casefold() for index in range(len(words)))
+        expected_forms = [
+            self._visible_text(str(value))
+            for term, value in (matched_terms or {}).items()
+            if term and value and self._term_present_in_source(str(term), source_visible)
+        ]
+        fragments: list[str] = []
+        for match in target_parens:
+            inside = match.group(0)[1:-1].strip(" \t\"'“”‘’")
+            prefix_start = max(0, match.start() - 160)
+            prefix = translation_visible[prefix_start:match.start()].rstrip(" \t\"'“”‘’")
+            term = ""
+            fragment = match.group(0)
+            if self._CJK_CHAR_RE.search(inside):
+                preceding = list(self._LATIN_SPAN_RE.finditer(prefix))
+                if preceding and preceding[-1].end() == len(prefix):
+                    term = preceding[-1].group(0).strip()
+                    fragment = term + translation_visible[prefix_start + len(prefix):match.end()]
+            elif self._LATIN_SPAN_RE.fullmatch(inside) and self._CJK_CHAR_RE.search(prefix[-1:]):
+                term = inside
+            if len(term) < 2:
+                continue
+            if term.casefold() in source_gloss_terms:
+                continue
+            if any(fragment in expected for expected in expected_forms):
+                continue
+            if fragment not in fragments:
+                fragments.append(fragment)
+            if len(fragments) >= 8:
+                break
+        if fragments:
+            issues.append(QualityIssue(
+                QualityIssueType.COMMENTARY, "error",
+                f"Added bilingual glosses: {fragments[:8]}; translate terms in place, preserving source explanations",
+                "added_bilingual_gloss", list(dict.fromkeys(fragments)),
+            ))
+        return issues
 
     # --- Layer 1: Complete untranslated ---
 
@@ -880,12 +984,24 @@ class QualityChecker:
         """Whether a Latin span is a source-preserved name/identifier."""
         if not self._source_contains_exact_latin_span(source_visible, span):
             return False
-        return (
-            self._looks_like_proper_noun_label(span)
+        if (
+            self._is_acceptable_unchanged_label(span)
             or self._text_analyzer.looks_like_internal_identifier(span)
-            or self._is_acceptable_unchanged_label(span)
             or self._looks_brand_like_source_token(span)
-        )
+        ):
+            return True
+        if not self._looks_like_proper_noun_label(span):
+            return False
+        for match in re.finditer(
+                r"(?<![A-Za-z])" + re.escape(span) + r"(?![A-Za-z])", source_visible):
+            after = source_visible[match.end():match.end() + 100]
+            before = source_visible[max(0, match.start() - 60):match.start()]
+            if not self._TERM_SPELLING_AFTER_RE.search(after) and (
+                self._TERM_DISCUSSION_AFTER_RE.search(after)
+                or self._TERM_DISCUSSION_BEFORE_RE.search(before)
+            ):
+                return False
+        return True
 
     def _residual_latin_spans(
             self, source_visible: str,
@@ -893,10 +1009,12 @@ class QualityChecker:
         """Find English prose left inside a translation to a non-Latin script."""
         source_lower = str(source_visible or "").casefold()
         fragments: list[str] = []
+        checked_spans: set[str] = set()
         for match in self._LATIN_SPAN_RE.finditer(str(translation_visible or "")):
             span = self._WHITESPACE_RE.sub(" ", match.group(0)).strip()
-            if len(span) < 2:
+            if len(span) < 2 or span in checked_spans:
                 continue
+            checked_spans.add(span)
             if span.casefold() not in source_lower:
                 fragments.append(span)
                 continue
@@ -1059,8 +1177,6 @@ class QualityChecker:
                 continue
             if term_text.casefold() in expected_text.casefold():
                 continue
-            if self._text_analyzer.is_common_ui_token(term_text):
-                continue
             # All-caps abbreviations are acceptable source-language tokens.
             if len(term_text) >= 2 and term_text.upper() == term_text:
                 continue
@@ -1085,83 +1201,30 @@ class QualityChecker:
             )
         return None
 
-    def _check_glossary_anchor_coverage(
-            self,
-            source: str,
-            translation: str,
-            matched_terms: Optional[dict] = None,
-            target_lang: str = "zh") -> Optional[QualityIssue]:
-        """Reject output that drops every grounded glossary translation.
-
-        Missing anchors can signal an unrelated response even when script and
-        format checks pass. Natural CJK expansions are handled by
-        ``_glossary_anchor_present`` before this gate is raised.
-        """
-        if self._target_script(target_lang) != "cjk":
-            return None
-        if not isinstance(matched_terms, dict) or len(matched_terms) < 2:
+    def _check_required_glossary_terms(
+            self, translation: str, required_terms: dict) -> Optional[QualityIssue]:
+        if not required_terms:
             return None
 
-        source_text = str(source or "")
-        translation_text = str(translation or "")
-        anchors: list[str] = []
-        for term, expected in matched_terms.items():
-            if not term or not expected or not self._term_present_in_source(str(term), source_text):
-                continue
-            # A single common UI/action word is often polysemous in prose.  For
-            # example, ``Back home`` means ``回到家`` rather than the UI label
-            # ``后退``. Such inline hits are not reliable output anchors;
-            # standalone labels still participate in the warning.
-            if self._is_ambiguous_inline_glossary_term(str(term), source_text):
-                continue
-            expected_text = self._visible_text(str(expected)).strip()
-            if len(self._CJK_CHAR_RE.findall(expected_text)) >= 2:
-                anchors.append(expected_text)
-        if not anchors:
-            return None
+        apostrophes = str.maketrans({"’": "'", "‘": "'"})
 
-        def normalize_anchor(text: str) -> str:
-            # Keep internal punctuation, Latin text and numbers intact; only
-            # normalize equivalent apostrophes and visible whitespace.
-            return self._visible_text(text).casefold().translate(str.maketrans({
-                "’": "'", "‘": "'", "＇": "'",
-            }))
+        def normalized(text: str) -> str:
+            visible = unicodedata.normalize("NFKC", self._visible_text(text))
+            return visible.casefold().translate(apostrophes).strip(".!?。！？… ")
 
-        normalized_translation = normalize_anchor(translation_text)
-        if any(
-                self._glossary_anchor_present(
-                    normalize_anchor(anchor).strip(".!?。！？…"),
-                    normalized_translation,
-                )
-                for anchor in anchors):
+        visible_translation = normalized(translation)
+        missing = []
+        for term, expected in required_terms.items():
+            anchor = normalized(expected)
+            if anchor and not self._term_form_present(anchor, visible_translation, standalone_han=False):
+                missing.append(f"{term} -> {expected}")
+        if not missing:
             return None
         return QualityIssue(
-            issue_type=QualityIssueType.UNTRANSLATED,
-            severity="error",
-            details=f"Translation contains none of the grounded glossary anchors: {anchors[:6]}",
-            rule_id="glossary_anchor_coverage",
-            fragments=anchors[:6],
+            issue_type=QualityIssueType.UNTRANSLATED, severity="error",
+            details=f"Missing required glossary translations: {missing[:6]}",
+            rule_id="glossary_required_missing", fragments=missing[:6],
         )
-
-    @staticmethod
-    def _glossary_anchor_present(anchor: str, translation: str) -> bool:
-        """Return whether a glossary anchor survives in a natural CJK form.
-
-        Glossary entries are often recorded for the base concept (``Nord`` ->
-        ``诺德人``), while the source uses a modifier such as ``woman`` and a
-        faithful translation emits ``诺德女人``. For short CJK-only names,
-        permit at most two inserted Han characters between original characters.
-        Prefer exact matching for long memories or mixed-script/numbered names.
-        """
-        if not anchor or not translation:
-            return False
-        if anchor in translation:
-            return True
-        if not 3 <= len(anchor) <= 8 or not all("\u3400" <= char <= "\u9fff" for char in anchor):
-            return False
-
-        pattern = "[\\u3400-\\u9fff]{0,2}".join(re.escape(char) for char in anchor)
-        return re.search(pattern, translation) is not None
 
     # --- R-30: rich glossary metadata consumption ---
 
@@ -1171,9 +1234,13 @@ class QualityChecker:
 
     @classmethod
     def _forbidden_variant_present(cls, variant: str, translation_folded: str) -> bool:
+        return cls._term_form_present(variant, translation_folded, standalone_han=True)
+
+    @classmethod
+    def _term_form_present(cls, variant: str, translation_folded: str, *, standalone_han: bool) -> bool:
         term = variant.casefold()
         pattern = re.escape(term)
-        if re.fullmatch(cls._FORBIDDEN_HAN_CHARS, term):
+        if standalone_han and re.fullmatch(cls._FORBIDDEN_HAN_CHARS, term):
             # A lone Han character is not evidence when it belongs to a
             # longer word. Multi-character banned names still match prose.
             neighbours = cls._FORBIDDEN_HAN_CHARS
@@ -1244,27 +1311,6 @@ class QualityChecker:
             elif prefix.count(open_ch) > prefix.count(close_ch):
                 return True
         return False
-
-    def _is_ambiguous_inline_glossary_term(self, term: str, source: str) -> bool:
-        """Return whether a common one-word glossary hit is inline prose.
-
-        Common UI/action words such as ``back`` and ``help`` can have a
-        different contextual meaning in dialogue.  A glossary row for the
-        standalone label should remain authoritative, but the same row inside
-        a longer sentence must not force its label translation into the output.
-        """
-        normalized_term = self._visible_text(str(term or "")).strip().casefold()
-        # Glossary keys often preserve dialogue punctuation (``Back...`` or
-        # ``Back!``).  Normalize only trailing sentence punctuation so the
-        # underlying one-word UI/action term can use the same context rule.
-        normalized_term = re.sub(r"[.!?…。！？]+$", "", normalized_term).strip()
-        if not re.fullmatch(r"[a-z][a-z'\-]*", normalized_term):
-            return False
-        if normalized_term not in TextAnalyzer._COMMON_UI_TOKENS:
-            return False
-        source_visible = self._visible_text(str(source or "")).strip().casefold()
-        source_core = re.sub(r"^[^\w]+|[^\w]+$", "", source_visible)
-        return bool(source_core and source_core != normalized_term)
 
     @staticmethod
     def _term_present_in_source(term: str, source: str) -> bool:

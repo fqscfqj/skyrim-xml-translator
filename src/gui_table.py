@@ -447,7 +447,24 @@ class TranslationTableView(QTableView):
         return [
             TableCellProxy(self, index.row(), index.column())
             for index in selection_model.selectedIndexes()
+            if not self.isRowHidden(index.row()) and not self.isColumnHidden(index.column())
         ]
+
+    def selected_visible_rows(self, *, limit: Optional[int] = None) -> list[int]:
+        """Collect distinct visible rows from Qt ranges in logical row order."""
+        selection_model = self.selectionModel()
+        if selection_model is None or limit == 0:
+            return []
+        rows: set[int] = set()
+        # Shift-selection includes hidden rows between the endpoints. Walk
+        # the ranges directly to avoid allocating an index per selected cell.
+        for span in selection_model.selection():
+            for row in range(span.top(), span.bottom() + 1):
+                if row not in rows and not self.isRowHidden(row):
+                    rows.add(row)
+                    if len(rows) == limit:
+                        return sorted(rows)
+        return sorted(rows)
 
     def begin_style_batch(self) -> None:
         self._model.begin_style_batch()

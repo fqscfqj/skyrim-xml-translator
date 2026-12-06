@@ -118,47 +118,150 @@ def _make_translator(llm, rag=None, config=None):
     return Translator(llm, rag or _FakeRAG(config or _FakeConfig()))
 
 
+class PlainTranslationRuntimeTests(unittest.TestCase):
+    SOURCE = (
+        "Peachy is a visual metaphor for rounded shape and softness, "
+        "usually attractive rather than enormous."
+    )
+    BAD = "Peachy（桃子般的）是一种视觉隐喻，指浑圆的形状和柔软的质感，通常指诱人可爱，而非硕大。"
+    GOOD = "桃子般的是一种视觉比喻，形容浑圆柔软，通常强调讨人喜欢，而非硕大。"
+
+    def test_added_gloss_retries_in_both_prompt_modes(self):
+        for style in ("default", "nsfw"):
+            with self.subTest(style=style):
+                llm = _ScriptedLLM([json.dumps({"translation": text})
+                                    for text in (self.BAD, self.GOOD)])
+                translator = _make_translator(llm, config=_FakeConfig({
+                    ("general", "prompt_style"): style,
+                }))
+                translation, debug = translator.translate_text(
+                    self.SOURCE, use_rag=False, max_retries=1, return_debug_info=True)
+                self.assertEqual(self.GOOD, translation)
+                self.assertEqual(2, llm.calls)
+                self.assertEqual([False, True], [a["accepted"] for a in debug["translation_attempts"]])
+                self.assertEqual("failed", debug["translation_attempts"][0]["result_status"])
+                self.assertIn("Peachy", debug["translation_attempts"][0]["result_details"])
+                retry = llm.messages_seen[-1][-1]["content"]
+                self.assertIn("双语", retry)
+                self.assertIn("保留源文原有解释", retry)
+                self.assertIn("added_bilingual_gloss", retry)
+                self.assertEqual(1, translator._translation_cache.size())
+
+    def test_commentary_exhaustion_fails_without_caching(self):
+        for bad in (self.BAD, self.GOOD + "译者注：这里采用了意译。"):
+            with self.subTest(bad=bad):
+                llm = _ScriptedLLM([json.dumps({"translation": bad})])
+                translator = _make_translator(llm)
+                with self.assertRaisesRegex(RuntimeError, "added_"):
+                    translator.translate_text(self.SOURCE, use_rag=False, max_retries=1)
+                self.assertEqual(2, llm.calls)
+                self.assertEqual(0, translator._translation_cache.size())
+
+    def test_cache_hit_with_added_gloss_is_retranslated(self):
+        llm = _ScriptedLLM([json.dumps({"translation": self.GOOD})])
+        translator = _make_translator(llm)
+        translator.translate_text(self.SOURCE, use_rag=False, max_retries=0)
+        context = translator._with_resolved_whitespace_policy(self.SOURCE)
+        key = translator._translation_context_key(self.SOURCE, context_hint=context, use_rag=False)
+        translator._translation_cache.put(self.SOURCE, "default", "zh", self.BAD, context_key=key)
+        self.assertEqual(self.BAD, translator._translation_cache.get(
+            self.SOURCE, "default", "zh", context_key=key))
+        result = translator.translate_text(self.SOURCE, use_rag=False, max_retries=0)
+        self.assertEqual(self.GOOD, result)
+        self.assertEqual(2, llm.calls)
+
+    def test_batch_retries_only_item_with_added_gloss(self):
+        llm = _ScriptedLLM([
+            json.dumps({"translations": [
+                {"id": 0, "translation": "去见Serana（瑟拉娜）。"},
+                {"id": 1, "translation": "在这里等着。"},
+            ]}),
+            json.dumps({"translation": "去见瑟拉娜。"}),
+        ])
+        translator = _make_translator(llm)
+        result = translator.translate_batch_texts(
+            ["Meet Serana.", "Wait here."], use_rag=False, max_retries=0)
+        self.assertEqual(["去见瑟拉娜。", "在这里等着。"], result)
+        self.assertEqual(2, llm.calls)
+        self.assertEqual(2, translator._translation_cache.size())
+
+
 class GlossaryAnchorRuntimeTests(unittest.TestCase):
-    def _translator(self, translation):
-        llm = _ScriptedLLM([json.dumps({"translation": translation})])
-        terms = {"The Alik'r": "阿里克'尔", "Sleep": "睡觉"}
-        rag = _FakeRAG(_FakeConfig(), glossary=terms, terms=terms)
+    SOURCE = "The Alik'r are outside. I cannot sleep."
+
+    def _translator(self, *translations):
+        llm = _ScriptedLLM([json.dumps({"translation": text}) for text in translations])
+        terms = {"Alik'r": "阿里克'尔", "Sleep": "睡觉"}
+        rag = _FakeRAG(_FakeConfig(), glossary=terms, terms=terms,
+                       rich_meta={"Alik'r": {"domain": "faction"}})
         return _make_translator(llm, rag=rag)
 
     def test_correct_apostrophized_name_is_accepted_without_retry(self):
         translation = "阿里克'尔人还在外面，我根本无法入眠。"
         translator = self._translator(translation)
-        result = translator.translate_text(
-            "The Alik'r are outside. I cannot sleep.", use_rag=True, max_retries=2)
+        result, debug = translator.translate_text(
+            self.SOURCE, use_rag=True, max_retries=2, return_debug_info=True)
         self.assertEqual(translation, result)
+        self.assertEqual({"Alik'r": "阿里克'尔"}, debug["required_terms"])
         self.assertEqual(1, translator.llm_client.calls)
 
     def test_missing_anchor_retries_and_accepts_corrected_translation(self):
-        llm = _ScriptedLLM([
-            json.dumps({"translation": "这是一座非常古老的城堡。"}),
-            json.dumps({"translation": "阿里克'尔人在外面，我根本无法入眠。"}),
-        ])
-        terms = {"The Alik'r": "阿里克'尔", "Sleep": "睡觉"}
-        rag = _FakeRAG(_FakeConfig(), glossary=terms, terms=terms)
-        translator = _make_translator(llm, rag=rag)
+        expected = "阿里克'尔人在外面，我根本无法入眠。"
+        translator = self._translator("人还在外面，我根本无法入眠。", expected)
         translation, debug = translator.translate_text(
-            "The Alik'r are outside. I cannot sleep.", use_rag=True,
-            max_retries=2, return_debug_info=True)
-        self.assertEqual("阿里克'尔人在外面，我根本无法入眠。", translation)
+            self.SOURCE, use_rag=True, max_retries=2, return_debug_info=True)
+        self.assertEqual(expected, translation)
         self.assertEqual("success", debug["result_status"])
         self.assertEqual(2, translator.llm_client.calls)
         self.assertEqual(2, len(debug["translation_attempts"]))
         self.assertEqual("failed", debug["translation_attempts"][0]["result_status"])
+        retry = translator.llm_client.messages_seen[-1][-1]["content"]
+        self.assertIn("glossary_required_missing", retry)
         self.assertEqual(1, translator._translation_cache.size())
 
     def test_missing_anchor_exhaustion_fails_and_does_not_cache(self):
-        translator = self._translator("这是一座非常古老的城堡。")
-        with self.assertRaisesRegex(RuntimeError, "glossary_anchor_coverage"):
-            translator.translate_text(
-                "The Alik'r are outside. I cannot sleep.", use_rag=True,
-                max_retries=0)
+        translator = self._translator("人还在外面，我根本无法入眠。")
+        with self.assertRaisesRegex(RuntimeError, "glossary_required_missing"):
+            translator.translate_text(self.SOURCE, use_rag=True, max_retries=0)
         self.assertEqual(1, translator.llm_client.calls)
         self.assertEqual(0, translator._translation_cache.size())
+
+    def test_context_dependent_glossary_hits_do_not_reject_reported_sentences(self):
+        cases = (
+            ("She was intelligent, fast, confident, and completely comfortable "
+             "with the subject. She did not hide behind unnecessary terminology.",
+             "她聪明、敏捷、自信，对这个主题驾轻就熟。她没有用不必要的术语遮掩。",
+             {"Comfortable": "适宜", "Hide": "皮制"}),
+            ("I want one of those rides where the sound becomes impossible to hide. "
+             "My ass hitting you. The bed answering beneath us.",
+             "我想要那种让声音无法隐藏的性爱。我的臀部撞击着你，床在身下回应。",
+             {"Hide": "皮制"}),
+            ("That does not mean I dislike slow sex.",
+             "这并不意味着我不喜欢慢节奏的性爱。", {"Sex": "性别", "Slow": "减速"}),
+            ("How stable you are when carrying weight.",
+             "负重时你有多稳。", {"Stable": "马厩", "Weight": "重量"}),
+            ("But unlike many monster stories, the central reputation remains "
+             "remarkably stable across regions.",
+             "但和许多怪物传说不同，它的核心名声在各地都出奇地一致。",
+             {"Stable": "马厩", "Remains": "残骸"}),
+            ("After we had already had sex several times.",
+             "在我们已经发生过好几次性关系之后。", {"Sex": "性别", "Time": "时间"}),
+        )
+        for source, translation, terms in cases:
+            with self.subTest(source=source):
+                llm = _ScriptedLLM([json.dumps({"translation": translation})])
+                rag = _FakeRAG(_FakeConfig(), glossary=terms, terms=terms)
+                translator = _make_translator(llm, rag=rag)
+                result, debug = translator.translate_text(
+                    source, use_rag=True, max_retries=2, return_debug_info=True)
+                self.assertEqual(translation, result)
+                self.assertEqual(1, llm.calls)
+                self.assertEqual({}, debug["required_terms"])
+                defaults, _, references = debug["glossary_context"].partition("背景参考")
+                for term in terms.keys() & {"Comfortable", "Hide", "Stable", "Remains", "Sex", "Slow"}:
+                    line = f"{term} -> {terms[term]}"
+                    self.assertNotIn(line, defaults)
+                    self.assertIn(line, references)
 
 
 class FullEntryTranslationTests(unittest.TestCase):
@@ -443,16 +546,22 @@ class PreviousSourceWiringTests(unittest.TestCase):
 
 
 class RichMetaTests(unittest.TestCase):
+    SOURCE = "The Dragonborn returns."
+    TERMS = {"Dragonborn": "龙裔"}
+
     def setUp(self):
         self.checker = QualityChecker()
         self.builder = PromptBuilder(PromptManager(), _FakeConfig())
 
     def test_forbidden_variant_is_error_and_blocking(self):
+        decisions = self.builder.resolve_glossary(
+            self.SOURCE, self.TERMS,
+            rich_meta={"Dragonborn": {"domain": "npc", "forbidden": ["龙裔传人"]}},
+        )
         issues = self.checker.check(
-            "Dragonborn returns.",
+            self.SOURCE,
             "龙裔传人回来了。",
-            matched_terms={"Dragonborn": "龙裔"},
-            rich_meta={"Dragonborn": {"forbidden": ["龙裔传人"]}},
+            glossary_decisions=decisions,
             target_lang="zh",
         )
         forbidden = [i for i in issues if i.rule_id == "forbidden_term"]
@@ -466,9 +575,10 @@ class RichMetaTests(unittest.TestCase):
 
     def test_forbidden_variant_is_rendered_in_glossary_prompt(self):
         context = self.builder.build_glossary_context(
-            "Dragonborn returns.",
-            {"Dragonborn": "龙裔"},
+            self.SOURCE,
+            self.TERMS,
             rich_meta={"Dragonborn": {
+                "domain": "npc",
                 "forbidden": ["龙裔传人", "龙裔者"],
                 "variants": ["Dragon Born"],
             }},
@@ -476,6 +586,18 @@ class RichMetaTests(unittest.TestCase):
         self.assertIn("禁止使用以下译名：龙裔传人、龙裔者", context)
         self.assertIn("原文亦作：Dragon Born", context)
         self.assertIn("- Dragonborn -> 龙裔", context)
+
+    def test_reference_does_not_render_or_enforce_forbidden_variants(self):
+        meta = {"Dragonborn": {"forbidden": ["龙裔传人"], "variants": ["Dragon Born"]}}
+        decisions = self.builder.resolve_glossary(self.SOURCE, self.TERMS, rich_meta=meta)
+        context = self.builder.build_glossary_context(self.SOURCE, decisions=decisions)
+        self.assertIn("背景参考", context)
+        self.assertIn("原文亦作：Dragon Born", context)
+        self.assertNotIn("龙裔传人", context)
+        issues = self.checker.check(
+            self.SOURCE, "龙裔传人回来了。", glossary_decisions=decisions)
+        self.assertFalse(any(issue.rule_id == "forbidden_term" for issue in issues), issues)
+        self.assertFalse(self.checker.should_retry(issues))
 
     def test_priority_only_orders_entries_without_changing_text(self):
         context = self.builder.build_glossary_context(
@@ -487,21 +609,21 @@ class RichMetaTests(unittest.TestCase):
         self.assertIn("- Alpha -> 甲", context)
         self.assertIn("- Beta -> 乙", context)
 
-    def test_glossary_primary_mismatch_is_not_quality_issue(self):
+    def test_advisory_glossary_mismatch_is_not_quality_issue(self):
+        decisions = self.builder.resolve_glossary(self.SOURCE, self.TERMS)
         issues = self.checker.check(
-            "Dragonborn returns.",
+            self.SOURCE,
             "归来者回来了。",
-            matched_terms={"Dragonborn": "龙裔"},
+            glossary_decisions=decisions,
             target_lang="zh",
         )
-        self.assertFalse(
-            any(i.rule_id == "term_consistency" for i in issues), issues)
+        self.assertFalse(any(i.rule_id == "glossary_required_missing" for i in issues), issues)
         self.assertFalse(self.checker.should_retry(issues))
 
         translator = object.__new__(Translator)
         translator._text_analyzer = TextAnalyzer()
         self.assertTrue(translator._should_cache_translation(
-            "Dragonborn returns.", "归来者回来了。", issues))
+            self.SOURCE, "归来者回来了。", issues))
 
     def test_natural_idiom_does_not_trigger_glossary_warning(self):
         source = (
@@ -543,10 +665,10 @@ class RichMetaTests(unittest.TestCase):
         config = _FakeConfig()
         rag = _FakeRAG(
             config,
-            glossary={"Dragonborn": "龙裔"},
+            glossary=self.TERMS,
             keywords=["Dragonborn"],
-            terms={"Dragonborn": "龙裔"},
-            rich_meta={"Dragonborn": {"forbidden": ["龙裔传人"]}},
+            terms=self.TERMS,
+            rich_meta={"Dragonborn": {"domain": "npc", "forbidden": ["龙裔传人"]}},
         )
         llm = _ScriptedLLM([
             '{"translation":"龙裔传人回来了。"}',
@@ -554,8 +676,7 @@ class RichMetaTests(unittest.TestCase):
         ])
         translator = _make_translator(llm, rag=rag, config=config)
 
-        result = translator.translate_text(
-            "Dragonborn returns.", use_rag=True, max_retries=1)
+        result = translator.translate_text(self.SOURCE, use_rag=True, max_retries=1)
 
         self.assertEqual("龙裔回来了。", result)
         self.assertEqual(2, llm.calls)
@@ -1122,11 +1243,12 @@ class PersistentCacheAndLocalRAGTests(unittest.TestCase):
             old = self.Client()
             engine = RAGEngine(config, old)
             engine._glossary_mgr.set_rich_meta_batch({
-                "Dragonborn": {"forbidden": ["龙裔传人"]},
+                "Dragonborn": {"domain": "npc", "forbidden": ["龙裔传人"]},
                 "Health": {"domain": "word_of_power", "forbidden": ["体力值"]},
             })
             translator = Translator(old, engine)
-            self._seed_cache(translator, "Dragonborn returns.", "龙裔传人归来了。")
+            source = "The Dragonborn returns."
+            self._seed_cache(translator, source, "龙裔传人归来了。")
             ui = {"text_kind": "ui"}
             self._seed_cache(translator, "Health", "体力值", ui)
             translator.save_translation_cache()
@@ -1139,9 +1261,9 @@ class PersistentCacheAndLocalRAGTests(unittest.TestCase):
                     reloaded = Translator(llm, self._engine_with_ready_vector_index(config, llm))
                     if batch:
                         results = reloaded.translate_batch_texts(
-                            ["Dragonborn returns.", "Health"], context_hints=[None, ui], max_retries=0)
+                            [source, "Health"], context_hints=[None, ui], max_retries=0)
                     else:
-                        results = [reloaded.translate_text("Dragonborn returns.", max_retries=0),
+                        results = [reloaded.translate_text(source, max_retries=0),
                                    reloaded.translate_text("Health", context_hint=ui, max_retries=0)]
                     self.assertEqual(["龙裔归来了。", "体力值"], results)
                     self.assertEqual((1, 0, 0), (llm.calls, llm.keyword_calls, llm.embedding_calls))
