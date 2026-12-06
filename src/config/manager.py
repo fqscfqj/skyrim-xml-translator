@@ -8,7 +8,7 @@ from typing import Any, Optional
 
 from src.logging_helper import emit as log_emit
 from src.config.schema import (
-    AppConfig, validate_config, config_to_dataclass, dataclass_to_dict,
+    AppConfig, LLMConfig, validate_config, config_to_dataclass, dataclass_to_dict,
     FIXED_TARGET_LANGUAGE,
 )
 
@@ -105,6 +105,16 @@ class ConfigManager:
     def _migrate_legacy_keys(self) -> bool:
         changed = False
         migrated: list[str] = []
+        for section in ("llm_search", "llm_search_fallback"):
+            search = self.config.get(section)
+            if (isinstance(search, dict)
+                    and not str(search.get("api_key") or "").strip()
+                    and search.get("base_url") == LLMConfig.base_url
+                    and search.get("model") == LLMConfig.model):
+                # Previously both fields were prefilled even when search was unused.
+                search.update(base_url="", model="")
+                changed = True
+                migrated.append(f"{section}: cleared unused default model and URL")
         rag_section = self.config.get("rag")
         if isinstance(rag_section, dict):
             if "ai_candidate_min_vector_score" in rag_section and "min_vector_score" not in rag_section:

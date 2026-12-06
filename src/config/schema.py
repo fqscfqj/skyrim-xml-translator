@@ -28,6 +28,12 @@ class LLMConfig:
 
 
 @dataclass
+class SearchLLMConfig(LLMConfig):
+    base_url: str = ""
+    model: str = ""
+
+
+@dataclass
 class EmbeddingConfig:
     api_key: str = ""
     base_url: str = "https://api.openai.com/v1"
@@ -135,8 +141,8 @@ class CacheConfig:
 @dataclass
 class AppConfig:
     llm: LLMConfig = field(default_factory=LLMConfig)
-    llm_search: LLMConfig = field(default_factory=LLMConfig)
-    llm_search_fallback: LLMConfig = field(default_factory=LLMConfig)
+    llm_search: SearchLLMConfig = field(default_factory=SearchLLMConfig)
+    llm_search_fallback: SearchLLMConfig = field(default_factory=SearchLLMConfig)
     embedding: EmbeddingConfig = field(default_factory=EmbeddingConfig)
     rag: RAGConfig = field(default_factory=RAGConfig)
     general: GeneralConfig = field(default_factory=GeneralConfig)
@@ -148,8 +154,8 @@ class AppConfig:
 # Map section names to their dataclass types
 _SECTION_MAP: dict[str, type] = {
     "llm": LLMConfig,
-    "llm_search": LLMConfig,
-    "llm_search_fallback": LLMConfig,
+    "llm_search": SearchLLMConfig,
+    "llm_search_fallback": SearchLLMConfig,
     "embedding": EmbeddingConfig,
     "rag": RAGConfig,
     "general": GeneralConfig,
@@ -355,8 +361,8 @@ def config_to_dataclass(raw: dict) -> AppConfig:
     """Convert a raw JSON config dict to a typed AppConfig."""
     return AppConfig(
         llm=_dict_to_dataclass(LLMConfig, raw.get("llm", {})),
-        llm_search=_dict_to_dataclass(LLMConfig, raw.get("llm_search", {})),
-        llm_search_fallback=_dict_to_dataclass(LLMConfig, raw.get("llm_search_fallback", {})),
+        llm_search=_dict_to_dataclass(SearchLLMConfig, raw.get("llm_search", {})),
+        llm_search_fallback=_dict_to_dataclass(SearchLLMConfig, raw.get("llm_search_fallback", {})),
         embedding=_dict_to_dataclass(EmbeddingConfig, raw.get("embedding", {})),
         rag=_dict_to_dataclass(RAGConfig, raw.get("rag", {})),
         general=_dict_to_dataclass(GeneralConfig, raw.get("general", {})),

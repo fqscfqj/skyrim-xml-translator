@@ -21,9 +21,9 @@
         }
     },
     "llm_search": {
-        "api_key": "<YOUR_SEARCH_LLM_API_KEY>",
-        "base_url": "https://api.example.com/v1",
-        "model": "gpt-3.5-turbo",
+        "api_key": "",
+        "base_url": "",
+        "model": "",
         "api_mode": "chat_completions",
         "max_retries": 3,
         "backoff_base": 0.5,
@@ -42,9 +42,9 @@
         }
     },
     "llm_search_fallback": {
-        "api_key": "<YOUR_FALLBACK_SEARCH_LLM_API_KEY>",
-        "base_url": "https://api.example.com/v1",
-        "model": "gpt-3.5-turbo",
+        "api_key": "",
+        "base_url": "",
+        "model": "",
         "api_mode": "chat_completions",
         "max_retries": 3,
         "backoff_base": 0.5,

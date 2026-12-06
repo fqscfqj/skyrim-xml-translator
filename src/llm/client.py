@@ -71,6 +71,7 @@ _EMBEDDING_DIMENSION_REJECTION_MARKERS = (
     "extra fields",
     "not supported",
 )
+_SEARCH_SECTIONS = ("llm_search", "llm_search_fallback")
 
 
 class ResponseTruncatedError(RuntimeError):
@@ -134,19 +135,37 @@ class LLMClient:
         self._timeout_budget_warnings: set[tuple] = set()
         self._init_clients()
 
+    def _config_text(self, section: str, key: str) -> str:
+        return str(self.config.get(section, key) or "").strip()
+
+    def _resolve_base_url(self, section: str) -> str:
+        base_url = self._config_text(section, "base_url")
+        if not base_url and section in _SEARCH_SECTIONS:
+            return self._config_text("llm", "base_url")
+        return base_url
+
+    def _resolve_api_key(self, section: str, base_url: str) -> str:
+        key = self._config_text(section, "api_key")
+        if not key and section in _SEARCH_SECTIONS:
+            main_url = self._resolve_base_url("llm")
+            if base_url.rstrip("/") == main_url.rstrip("/"):
+                return self._config_text("llm", "api_key")
+        return key
+
     def _build_client(self, section: str) -> Optional[OpenAI]:
-        raw_key = self.config.get(section, "api_key")
-        api_key = str(raw_key or "").strip()
+        if section in _SEARCH_SECTIONS and not self._config_text(section, "model"):
+            with self._client_lock:
+                self._client_build_errors.pop(section, None)
+            return None
+        base_url = self._resolve_base_url(section)
+        api_key = self._resolve_api_key(section, base_url)
         if not api_key:
-            # Not an error: this provider/section is simply not configured.
             with self._client_lock:
                 self._client_build_errors.pop(section, None)
             log_emit(None, self.config, "DEBUG",
                      f"{section} API key not configured; client disabled",
                      module="llm_client", func="_build_client")
             return None
-        raw_url = self.config.get(section, "base_url")
-        base_url = str(raw_url or "").strip() or None
         timeout = _safe_int(self.config.get(section, "request_timeout", 120), 120)
         if timeout <= 0:
             timeout = 120
@@ -181,6 +200,13 @@ class LLMClient:
             return (
                 f"{label} client construction failed: {type(error).__name__}: "
                 f"{error}. Check the base_url/network/proxy settings."
+            )
+        if section in _SEARCH_SECTIONS:
+            if not self._config_text(section, "model"):
+                return f"{label} is not configured. Set a search model name."
+            return (
+                f"{label} has no usable API key. Set a search API key or use "
+                "the same Base URL and API key as the main LLM."
             )
         return f"{label} client not initialized. Please check API Key."
 
@@ -226,7 +252,9 @@ class LLMClient:
         """Emit the budget-vs-timeout warning during client construction."""
         for section in ("llm", "llm_search", "llm_search_fallback"):
             try:
-                if not str(self.config.get(section, "api_key") or "").strip():
+                if section in _SEARCH_SECTIONS and not self._config_text(section, "model"):
+                    continue
+                if not self._resolve_api_key(section, self._resolve_base_url(section)):
                     continue
                 timeout_raw = self.config.get(section, "request_timeout", None)
                 if timeout_raw is None:
@@ -867,7 +895,7 @@ class LLMClient:
         reasoning_application = apply_reasoning_controls(
             final_params,
             extra_body,
-            base_url=str(self.config.get(config_section, "base_url", "") or ""),
+            base_url=self._resolve_base_url(config_section),
             model=str(model or ""),
         )
 
@@ -918,7 +946,7 @@ class LLMClient:
         log_emit(callback, self.config, "DEBUG",
                  f"{operation} LLM call: model={model} messages_len={len(messages)} "
                  f"api_mode={'responses' if use_responses_api else 'chat_completions'} "
-                 f"reasoning_protocol={reasoning_application.protocol}",
+                 f"reasoning_protocol={reasoning_application.protocol} section={config_section}",
                  module="llm_client", func="_call")
 
         attempt_counter = {"count": 0}
@@ -1159,9 +1187,13 @@ class LLMClient:
                         "llm_search_fallback", "Fallback search LLM"
                     )
                 )
+        elif self._config_text("llm_search", "model"):
+            # A configured search model must not silently run on the main model.
+            client = self.search_llm_client
+            config_section = "llm_search"
         else:
-            client = self.search_llm_client if self.search_llm_client else self.llm_client
-            config_section = "llm_search" if self.search_llm_client else "llm"
+            client = self.llm_client
+            config_section = "llm"
         return self._call(
             client=client,
             config_section=config_section,

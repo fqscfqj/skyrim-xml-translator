@@ -361,8 +361,10 @@ class Translator:
         self._recall_rag_terms(text, result, keywords, log_callback, local=True)
 
         stripped = str(text or "").strip()
+        dedicated_search = self._has_dedicated_search_model()
         short_local = (
-            self._config_bool("rag", "short_text_local_keywords", True)
+            not dedicated_search
+            and self._config_bool("rag", "short_text_local_keywords", True)
             and len(stripped) <= 120 and len(stripped.split()) <= 15
         )
         if not keywords and result["matched_terms"]:
@@ -373,7 +375,7 @@ class Translator:
             route = "cache_local_only"
         elif short_local:
             route = "short_text_local"
-        elif self._vector_index_unavailable():
+        elif (lexical_only := self._vector_index_unavailable()) and not dedicated_search:
             route = "index_unavailable_local"
             if not self._index_unavailable_logged:
                 self._index_unavailable_logged = True
@@ -381,6 +383,7 @@ class Translator:
                          "[RAG] Vector index unavailable; semantic retrieval skipped",
                          module="translator", func="_run_rag_phase")
         else:
+            # A configured keyword model can still improve lexical recall without vectors.
             result["keywords"], result["keyword_debug"] = (
                 self._extract_keywords_with_circuit(text, log_callback=log_callback))
             if result["keyword_debug"].get("result_source") in {
@@ -388,9 +391,9 @@ class Translator:
             }:
                 route = result["keyword_debug"]["result_source"]
             else:
-                route = "semantic_fallback"
+                route = "keyword_lexical_fallback" if lexical_only else "semantic_fallback"
                 if result["keywords"]:
-                    self._recall_rag_terms(text, result, result["keywords"], log_callback, local=False)
+                    self._recall_rag_terms(text, result, result["keywords"], log_callback, local=lexical_only)
         if route in {"short_text_local", "index_unavailable_local"}:
             result["keyword_debug"]["result_source"] = route
 
@@ -1386,6 +1389,9 @@ class Translator:
             debug_info = {}
         return list(keywords or []), debug_info
 
+    def _has_dedicated_search_model(self) -> bool:
+        return bool(str(self.rag_engine.config.get("llm_search", "model", "") or "").strip())
+
     def _vector_index_unavailable(self) -> bool:
         getter = getattr(self.rag_engine, "get_vector_index_status", None)
         if not callable(getter):
@@ -1689,6 +1695,8 @@ class Translator:
                 )
                 for section in ("llm_search", "llm_search_fallback")
             }
+            if self._has_dedicated_search_model():
+                payload["dedicated_search_on_local_miss"] = True
             payload["rag"] = section_values("rag", (
                 "similarity_threshold", "short_term_max_results",
                 "long_term_max_results", "short_term_max_chars",

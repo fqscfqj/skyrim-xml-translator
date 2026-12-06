@@ -166,6 +166,22 @@ class TaskCompletionSoundConfigTests(unittest.TestCase):
 
 
 class ConfigSaveAndCoercionTests(unittest.TestCase):
+    def test_legacy_unused_search_defaults_are_cleared_but_selected_model_is_kept(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = os.path.join(temp_dir, "config.json")
+            legacy = {"api_key": "", "base_url": "https://api.openai.com/v1",
+                      "model": "gpt-3.5-turbo"}
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump({"llm_search": legacy,
+                           "llm_search_fallback": {**legacy, "model": "custom-search"}}, handle)
+
+            config = ConfigManager(path).get_typed()
+
+            self.assertEqual(config.llm_search.model, "")
+            self.assertEqual(config.llm_search.base_url, "")
+            self.assertEqual(config.llm_search_fallback.model, "custom-search")
+            self.assertEqual(config.llm_search_fallback.base_url, legacy["base_url"])
+
     def test_save_config_returns_true_on_success_and_false_on_failure(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             config_path = os.path.join(temp_dir, "config.json")

@@ -6,12 +6,13 @@ import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 
 from src.cache.translation_cache import TranslationCache
 from src.config.manager import ConfigManager
-from src.llm.client import ResponseTruncatedError
+from src.llm.client import LLMClient, ResponseTruncatedError
 from src.prompt.prompt_manager import PromptManager
 from src.rag.engine import RAGEngine
 from src.rag.glossary_manager import GlossaryManager
@@ -1001,6 +1002,55 @@ class LocalKeywordPathTests(unittest.TestCase):
         missed = translator._run_rag_phase("Unknown Label")
         self.assertEqual("semantic_fallback", missed["keyword_debug"]["retrieval_route"])
         self.assertEqual(1, rag.extract_calls)
+
+    def test_dedicated_search_runs_on_short_local_miss_with_or_without_index(self):
+        for index_ready, expected_route in (
+            (True, "semantic_fallback"), (False, "keyword_lexical_fallback"),
+        ):
+            with self.subTest(index_ready=index_ready):
+                config = _FakeConfig({("llm_search", "model"): "keyword-model"})
+                rag = _LocalExtractionRAG(config, {"Health": "生命值"})
+                rag.keywords = ["Health"]
+                rag.get_vector_index_status = lambda: SimpleNamespace(is_ready=index_ready)
+                translator = _make_translator(_ScriptedLLM([]), rag=rag)
+
+                direct = translator._run_rag_phase("Health")
+                self.assertEqual("local_match", direct["keyword_debug"]["retrieval_route"])
+                translator._run_rag_phase("Unknown Label", local_only=True)
+                self.assertEqual(0, rag.extract_calls)
+
+                missed = translator._run_rag_phase("Unknown Label")
+                self.assertEqual(expected_route, missed["keyword_debug"]["retrieval_route"])
+                self.assertEqual(1, rag.extract_calls)
+                self.assertEqual(["Health"], rag.search_calls[-1])
+
+    def test_client_uses_different_models_for_short_rag_miss_and_translation(self):
+        config = _FakeConfig({
+            ("llm", "api_key"): "main-key",
+            ("llm", "model"): "translation-model",
+            ("llm_search", "model"): "keyword-model",
+        })
+        requests = []
+
+        def complete(**kwargs):
+            model = kwargs["model"]
+            requests.append(model)
+            content = ('["Health"]' if model == "keyword-model"
+                       else '{"translation":"未知标签"}')
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=content))])
+
+        sdk = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=complete)))
+        with patch("src.llm.client._openai_class", return_value=lambda **kwargs: sdk):
+            llm = LLMClient(config)
+        rag = _LocalExtractionRAG(config, {"Health": "生命值"})
+        rag._keyword_extractor.llm_client = llm
+        rag.extract_keywords = rag._keyword_extractor.extract
+        rag.get_vector_index_status = lambda: SimpleNamespace(is_ready=False)
+
+        translated = _make_translator(llm, rag=rag).translate_text("Unknown Label", max_retries=0)
+
+        self.assertEqual("未知标签", translated)
+        self.assertEqual(["keyword-model", "translation-model"], requests)
 
     def test_empty_glossary_skips_rag_entirely(self):
         config = _FakeConfig()

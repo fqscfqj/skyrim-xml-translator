@@ -4987,6 +4987,9 @@ class MainWindow(QMainWindow):
         self.search_key = QLineEdit(self.config_manager.get("llm_search", "api_key"))
         self.search_key.setEchoMode(QLineEdit.EchoMode.Password)
         self.search_model = QLineEdit(self.config_manager.get("llm_search", "model"))
+        self.search_base.setToolTip(i18n.t("tooltip_search_base_url"))
+        self.search_key.setToolTip(i18n.t("tooltip_search_api_key"))
+        self.search_model.setToolTip(i18n.t("tooltip_search_model"))
         self.search_api_mode = self._build_api_mode_combo(
             self.config_manager.get("llm_search", "api_mode", "chat_completions")
         )
@@ -5051,6 +5054,8 @@ class MainWindow(QMainWindow):
         self.search_fallback_key = QLineEdit(self.config_manager.get("llm_search_fallback", "api_key"))
         self.search_fallback_key.setEchoMode(QLineEdit.EchoMode.Password)
         self.search_fallback_model = QLineEdit(self.config_manager.get("llm_search_fallback", "model"))
+        self.search_fallback_base.setToolTip(i18n.t("tooltip_search_base_url"))
+        self.search_fallback_key.setToolTip(i18n.t("tooltip_search_api_key"))
         self.search_fallback_api_mode = self._build_api_mode_combo(
             self.config_manager.get(
                 "llm_search_fallback", "api_mode", "chat_completions"
@@ -7285,6 +7290,7 @@ class MainWindow(QMainWindow):
                 self, i18n.t("title_error"), i18n.t("msg_config_save_failed"))
             return
         self.llm_client.reload_config()
+        self.rag_debug_cache.clear()
         embedding_changed = previous_embedding_fingerprint != next_embedding_fingerprint
         if embedding_changed and self._ensure_rag_ready(notify=False) is not None:
             self.rag_engine.reload_embedding_runtime(clear_embedding_cache=True)

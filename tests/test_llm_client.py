@@ -199,6 +199,107 @@ class _ReasoningRejectedWithoutThinking(Exception):
         return "Unsupported parameter: thinking.type"
 
 
+class LLMClientSearchRoutingTests(unittest.TestCase):
+    MESSAGES = [{"role": "user", "content": "Extract keywords."}]
+    MAIN_URL = "https://main.example/v1"
+    SEARCH_URL = "https://search.example/v1"
+
+    def setUp(self):
+        self.values = {
+            ("llm", "base_url"): self.MAIN_URL,
+            ("llm", "api_key"): "main-key",
+            ("llm", "model"): "translation-model",
+            ("llm", "max_retries"): 0,
+        }
+        self.clients = []
+        patcher = patch("src.llm.client._openai_class", return_value=self._build_sdk)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _build_sdk(self, **options):
+        sdk = _FakeClient()
+        self.clients.append((options, sdk))
+        return sdk
+
+    def test_same_endpoint_or_blank_url_inherits_key_not_model_or_parameters(self):
+        for search_url in ("", self.MAIN_URL + "/"):
+            with self.subTest(search_url=search_url):
+                self.clients.clear()
+                self.values.update({
+                    ("llm_search", "base_url"): search_url,
+                    ("llm_search", "model"): "keyword-model",
+                    ("llm_search", "api_mode"): "responses",
+                    ("llm_search", "parameters"): {"temperature": 0.1},
+                })
+                client = LLMClient(_DummyConfig(self.values))
+                client.chat_completion_search(self.MESSAGES, operation="keyword_extract")
+                client.chat_completion(self.MESSAGES)
+
+                (_, main), (options, search) = self.clients
+                self.assertEqual(options["api_key"], "main-key")
+                self.assertEqual(options["base_url"], search_url or self.MAIN_URL)
+                request = search.responses.calls[0]
+                self.assertEqual(request["model"], "keyword-model")
+                self.assertEqual(request["input"], self.MESSAGES)
+                self.assertEqual(request["temperature"], 0.1)
+                self.assertEqual([c["model"] for c in main.chat.completions.calls],
+                                 ["translation-model"])
+
+    def test_different_endpoint_without_key_does_not_call_main_and_fallback_still_works(self):
+        self.values.update({
+            ("llm_search", "base_url"): self.SEARCH_URL,
+            ("llm_search", "model"): "keyword-model",
+            ("llm_search_fallback", "base_url"): self.SEARCH_URL,
+            ("llm_search_fallback", "api_key"): "fallback-key",
+            ("llm_search_fallback", "model"): "fallback-model",
+        })
+        client = LLMClient(_DummyConfig(self.values))
+        with self.assertRaisesRegex(ValueError, "no usable API key"):
+            client.chat_completion_search(self.MESSAGES)
+        client.chat_completion_search(self.MESSAGES, force_search_fallback=True)
+
+        (_, main), (options, fallback) = self.clients
+        self.assertFalse(main.chat.completions.calls)
+        self.assertEqual(options["api_key"], "fallback-key")
+        self.assertEqual(options["base_url"], self.SEARCH_URL)
+        self.assertEqual(fallback.chat.completions.calls[0]["model"], "fallback-model")
+
+    def test_sdk_construction_error_does_not_call_main_model(self):
+        self.values.update({
+            ("llm_search", "api_key"): "search-key",
+            ("llm_search", "model"): "keyword-model",
+        })
+        main = _FakeClient()
+        def build_sdk(**options):
+            if options["api_key"] == "search-key":
+                raise RuntimeError("failed to build search SDK")
+            return main
+
+        with patch("src.llm.client._openai_class", return_value=build_sdk):
+            client = LLMClient(_DummyConfig(self.values))
+        with self.assertRaisesRegex(ValueError, "failed to build search SDK"):
+            client.chat_completion_search(self.MESSAGES)
+        self.assertFalse(main.chat.completions.calls)
+
+    def test_reload_enables_search_and_unconfigured_route_stays_compatible(self):
+        client = LLMClient(_DummyConfig(self.values))
+        client.chat_completion_search(self.MESSAGES)
+        self.assertEqual(self.clients[0][1].chat.completions.calls[0]["model"],
+                         "translation-model")
+        self.values.update({
+            ("llm_search", "base_url"): self.SEARCH_URL,
+            ("llm_search", "api_key"): "search-key",
+            ("llm_search", "model"): "keyword-model",
+        })
+        client.reload_config()
+        client.chat_completion_search(self.MESSAGES)
+        (_, main), (options, search) = self.clients[-2:]
+        self.assertFalse(main.chat.completions.calls)
+        self.assertEqual(options["api_key"], "search-key")
+        self.assertEqual(options["base_url"], self.SEARCH_URL)
+        self.assertEqual(search.chat.completions.calls[0]["model"], "keyword-model")
+
+
 class LLMClientParameterOverrideTests(unittest.TestCase):
     def test_responses_api_maps_input_reasoning_and_json_format(self):
         config = _DummyConfig({
