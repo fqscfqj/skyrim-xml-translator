@@ -5,6 +5,7 @@ from enum import Enum
 from typing import Any, Callable, Optional
 import time
 import random
+import sys
 from email.utils import parsedate_to_datetime
 
 
@@ -254,26 +255,14 @@ def _is_context_length_error(exc: Exception) -> bool:
     return _has_any_marker(_error_search_text(exc), _CONTEXT_LENGTH_MARKERS)
 
 
-def _is_httpx_timeout(exc: Exception) -> bool:
-    try:
-        import httpx
-    except Exception:
-        return False
-    try:
-        return isinstance(exc, httpx.TimeoutException)
-    except Exception:
-        return False
-
-
-def _is_httpx_connection_error(exc: Exception) -> bool:
-    try:
-        import httpx
-    except Exception:
-        return False
-    try:
-        return isinstance(exc, httpx.TransportError)
-    except Exception:
-        return False
+def _is_httpx_error(exc: Exception, name: str) -> bool:
+    # OpenAI checks sys.modules for the legacy httpx shim during requests.
+    # Importing it here could expose a partially initialized module to peers.
+    for module_name in ("httpx2", "httpx"):
+        error_class = getattr(sys.modules.get(module_name), name, None)
+        if isinstance(error_class, type) and isinstance(exc, error_class):
+            return True
+    return False
 
 
 def classify_error(exc: Exception) -> ErrorType:
@@ -289,7 +278,7 @@ def classify_error(exc: Exception) -> ErrorType:
     # timeouts are retried with the much more aggressive connection policy.
     if isinstance(exc, openai.APITimeoutError):
         return ErrorType.TIMEOUT
-    if _is_httpx_timeout(exc):
+    if _is_httpx_error(exc, "TimeoutException"):
         return ErrorType.TIMEOUT
     if isinstance(exc, TimeoutError):
         return ErrorType.TIMEOUT
@@ -336,7 +325,7 @@ def classify_error(exc: Exception) -> ErrorType:
         return ErrorType.INVALID_REQUEST
     if isinstance(exc, openai.APIConnectionError):
         return ErrorType.CONNECTION_ERROR
-    if _is_httpx_connection_error(exc):
+    if _is_httpx_error(exc, "TransportError"):
         return ErrorType.CONNECTION_ERROR
     if isinstance(exc, openai.APIError):
         return ErrorType.SERVER_ERROR

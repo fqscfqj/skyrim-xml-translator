@@ -1639,7 +1639,8 @@ class KeywordExtractor:
         cjk_terms: Optional[list[str]] = None
         existing_index = getattr(self.glossary_manager, "_term_token_index", None)
         if isinstance(existing_index, dict) and existing_index:
-            index = {token: list(terms) for token, terms in existing_index.items()}
+            # Glossary rebuilds replace this snapshot; readers never mutate it.
+            index = existing_index
         else:
             glossary = getattr(self.glossary_manager, "glossary", {}) or {}
             common_words = getattr(self.glossary_manager, "_COMMON_WORDS", frozenset())

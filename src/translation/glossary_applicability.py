@@ -70,7 +70,8 @@ def resolve_glossary(
         source: str, matched_terms: dict, *, rich_meta: dict | None = None,
         reference_terms: dict | None = None, context_hint: dict | None = None,
         target_lang: str = "zh", domain_filter: bool = True,
-        allow_required: bool = True, mcm_ui_mode: bool = False,
+        allow_required: bool = True, required_candidates: frozenset[str] | None = None,
+        mcm_ui_mode: bool = False,
 ) -> dict[str, GlossaryDecision]:
     """Separate retrieval from enforcement; uncertain or semantic hits never block."""
     matches = matched_terms or {}
@@ -138,7 +139,9 @@ def resolve_glossary(
             level, reason = "required", "typed_entity_in_source"
         elif exact:
             reason = "exact_example"
-        if level == "required" and not allow_required:
+        if level == "required" and (not allow_required or (
+            required_candidates is not None and term not in required_candidates
+        )):
             level, reason = "reference", "semantic_retrieval_only"
         decisions[term] = GlossaryDecision(level, reason, translation, meta, exact, related)
         if level == "required":

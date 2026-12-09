@@ -332,7 +332,7 @@ class Translator:
 
     def _run_rag_phase(self, text: str, use_rag: bool = True,
                        log_callback=None, *, local_only: bool = False) -> dict:
-        """Prefer glossary evidence; use remote retrieval only on local misses."""
+        """Combine local evidence with configured keyword search on uncached work."""
         result = {
             "keywords": [],
             "keyword_debug": {},
@@ -369,7 +369,7 @@ class Translator:
         )
         if not keywords and result["matched_terms"]:
             result["keyword_debug"]["result_source"] = "deterministic_scan"
-        if result["matched_terms"] or result["reference_terms"]:
+        if (local_only or not dedicated_search) and (result["matched_terms"] or result["reference_terms"]):
             route = "local_match"
         elif local_only:
             route = "cache_local_only"
@@ -392,8 +392,17 @@ class Translator:
                 route = result["keyword_debug"]["result_source"]
             else:
                 route = "keyword_lexical_fallback" if lexical_only else "semantic_fallback"
-                if result["keywords"]:
-                    self._recall_rag_terms(text, result, result["keywords"], log_callback, local=lexical_only)
+                result["required_candidates"] = frozenset(result["matched_terms"])
+                if result["keywords"] and not (lexical_only and result["keywords"] == keywords):
+                    # Keyword recall can add evidence, but must not displace local hits.
+                    retrieved = {}
+                    self._recall_rag_terms(text, retrieved, result["keywords"], log_callback, local=lexical_only)
+                    for field in ("matched_terms", "reference_terms"):
+                        for term, translation in retrieved.get(field, {}).items():
+                            result[field].setdefault(term, translation)
+                    for term in result["matched_terms"]:
+                        result["reference_terms"].pop(term, None)
+                    result["search_debug"].extend(retrieved.get("search_debug", []))
         if route in {"short_text_local", "index_unavailable_local"}:
             result["keyword_debug"]["result_source"] = route
 
@@ -1232,8 +1241,7 @@ class Translator:
         decisions = self._prompt_builder.resolve_glossary(
             source_text, recalled, rich_meta=meta, reference_terms=raw_references,
             context_hint=context_hint,
-            # Cache rechecks intentionally do not perform semantic retrieval.
-            allow_required=result.get("keyword_debug", {}).get("retrieval_route") != "semantic_fallback",
+            required_candidates=result.get("required_candidates"),
             mcm_ui_mode=bool(self._get_runtime_flag("mcm_ui_mode", False)),
         )
         result.update(
@@ -1696,7 +1704,7 @@ class Translator:
                 for section in ("llm_search", "llm_search_fallback")
             }
             if self._has_dedicated_search_model():
-                payload["dedicated_search_on_local_miss"] = True
+                payload["dedicated_search_policy"] = "all_uncached_v1"
             payload["rag"] = section_values("rag", (
                 "similarity_threshold", "short_term_max_results",
                 "long_term_max_results", "short_term_max_chars",

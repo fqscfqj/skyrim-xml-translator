@@ -397,9 +397,7 @@ def _read_text_with_encoding(file_path: str) -> tuple[str, str]:
             return raw.decode("utf-16"), "utf-16"
         except UnicodeDecodeError as exc:
             _raise_decode_error(file_path, exc)
-    if b"\x00" in raw[:65536] or (
-        len(raw) >= 4 and (raw[0::2].count(0) or raw[1::2].count(0))
-    ):
+    if b"\x00" in raw:
         decoded = _decode_utf16_without_bom(raw)
         if decoded is not None:
             return decoded
@@ -451,9 +449,9 @@ def _find_term_key(
     if not target:
         return None
     if normalized_index is not None:
+        # The parser maintains a complete index; misses must not scan all prior rows.
         indexed = normalized_index.get(target)
-        if indexed is not None and indexed in mapping:
-            return indexed
+        return indexed if indexed in mapping else None
     for key in mapping.keys():
         if _normalize_import_key(key) == target:
             return key
@@ -502,9 +500,6 @@ def _apply_entry(
             del result.terms[existing]
             result._normalized_terms.pop(norm, None)
             result.rich_meta.pop(existing, None)
-            # Keep compatibility with manually supplied rich_meta aliases.
-            for alias in [k for k in list(result.rich_meta.keys()) if _normalize_import_key(k) == norm]:
-                result.rich_meta.pop(alias, None)
             result.duplicate_overwrites += 1
         if norm not in result._normalized_deletes:
             result.deletes.append(term)
@@ -683,7 +678,9 @@ def _entry_from_json_object(obj: Any) -> tuple[str, str, dict[str, Any], str, in
     """Return (term, translation, rich, op, unknown_count)."""
     if not isinstance(obj, dict):
         return "", "", {}, "", 0
-    unknown = sum(1 for key in obj.keys() if str(key).strip().lower() not in _KNOWN_JSON_KEYS)
+    normalized_keys = [str(key).strip().lower() for key in obj]
+    lowered_keys = dict(zip(normalized_keys, obj.values()))
+    unknown = sum(key not in _KNOWN_JSON_KEYS for key in normalized_keys)
 
     def pick(keys: tuple[str, ...]) -> str:
         for key in keys:
@@ -693,10 +690,9 @@ def _entry_from_json_object(obj: Any) -> tuple[str, str, dict[str, Any], str, in
                     return str(value[0] if value else "").strip()
                 return str(value or "").strip()
         # case-insensitive fallback
-        lowered = {str(key).strip().lower(): value for key, value in obj.items()}
         for key in keys:
-            if key in lowered and lowered[key] not in (None, ""):
-                value = lowered[key]
+            if key in lowered_keys and lowered_keys[key] not in (None, ""):
+                value = lowered_keys[key]
                 if isinstance(value, (list, tuple)):
                     return str(value[0] if value else "").strip()
                 return str(value or "").strip()
@@ -706,10 +702,9 @@ def _entry_from_json_object(obj: Any) -> tuple[str, str, dict[str, Any], str, in
         for key in keys:
             if key in obj:
                 return obj[key]
-        lowered = {str(key).strip().lower(): value for key, value in obj.items()}
         for key in keys:
-            if key in lowered:
-                return lowered[key]
+            if key in lowered_keys:
+                return lowered_keys[key]
         return None
 
     term = pick(_JSON_TERM_KEYS_ORDER)
@@ -724,7 +719,6 @@ def _entry_from_json_object(obj: Any) -> tuple[str, str, dict[str, Any], str, in
     # translation and the rest as variants instead of dropping value[1:].
     extra_variants: list[str] = []
     raw_translation: Any = None
-    lowered_keys = {str(key).strip().lower(): value for key, value in obj.items()}
     for key in _JSON_TRANSLATION_KEYS_ORDER:
         candidate = obj.get(key, lowered_keys.get(key))
         if isinstance(candidate, (list, tuple)) and candidate:
@@ -827,28 +821,17 @@ def parse_json_text(
     else:
         terms_raw = payload
 
-    entries: list[Any] = []
-    if isinstance(terms_raw, dict):
-        for term_key, value in terms_raw.items():
-            if isinstance(value, dict):
-                merged = dict(value)
-                merged.setdefault("term", term_key)
-                entries.append(merged)
-            elif isinstance(value, (list, tuple)) and len(value) >= 1:
-                # Keep the whole list: the first entry is the main translation,
-                # the rest become variants (R-30).
-                entries.append({"term": term_key,
-                                "translation": [str(item or "") for item in value]})
-            else:
-                entries.append({"term": str(term_key), "translation": str(value or "")})
-        if not isinstance(payload, dict) or "terms" not in payload:
+    is_mapping = isinstance(terms_raw, dict)
+    if is_mapping:
+        entries = terms_raw.items()
+        if "terms" not in payload:
             result.format_kind = "json_legacy"
     elif isinstance(terms_raw, list):
-        entries = list(terms_raw)
+        entries = terms_raw
     else:
         raise GlossaryImportError("导入 JSON 的 terms 必须是数组或对象")
 
-    total = len(entries)
+    total = len(terms_raw)
     for data_index, entry in enumerate(entries, start=1):
         if should_stop is not None:
             try:
@@ -864,6 +847,15 @@ def parse_json_text(
             break
         result.total_rows += 1
         line_hint = f"第{data_index}条:"
+        if is_mapping:
+            term_key, value = entry
+            if isinstance(value, dict):
+                entry = dict(value)
+                entry.setdefault("term", term_key)
+            elif isinstance(value, (list, tuple)) and value:
+                entry = {"term": term_key, "translation": [str(item or "") for item in value]}
+            else:
+                entry = {"term": str(term_key), "translation": str(value or "")}
         if isinstance(entry, (list, tuple)):
             term = str(entry[0] if len(entry) > 0 else "").strip()
             translation = str(entry[1] if len(entry) > 1 else "").strip()

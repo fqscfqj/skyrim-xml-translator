@@ -18,6 +18,46 @@ from src.rag.glossary_import import (
 
 
 class DelimitedImportTests(unittest.TestCase):
+    def test_unique_terms_require_linear_normalization_work(self):
+        from src.rag import glossary_import
+
+        count = 2000
+        text = "\n".join(f"Nord Blade {i},译文{i}" for i in range(count))
+        with patch.object(glossary_import, "_normalize_import_key",
+                          wraps=glossary_import._normalize_import_key) as normalize:
+            result = parse_delimited_text(text, delimiter=",")
+        self.assertEqual(len(result.terms), count)
+        self.assertLessEqual(normalize.call_count, count * 3)
+
+    def test_bulk_deletes_require_linear_normalization_work(self):
+        from src.rag import glossary_import
+
+        count = 1000
+        rows = ["term,translation,domain,op"]
+        rows.extend(f"Nord Blade {i},译文{i},weapon,upsert" for i in range(count))
+        rows.extend(f"nord blade {i},,,delete" for i in range(count))
+        with patch.object(glossary_import, "_normalize_import_key",
+                          wraps=glossary_import._normalize_import_key) as normalize:
+            result = parse_delimited_text("\n".join(rows), delimiter=",")
+        self.assertEqual(result.terms, {})
+        self.assertEqual(result.rich_meta, {})
+        self.assertEqual(len(result.deletes), count)
+        self.assertLessEqual(normalize.call_count, count * 6)
+
+    def test_width_case_duplicates_and_deletes_preserve_metadata(self):
+        result = parse_delimited_text(
+            "term,translation,domain,op\n"
+            "Ｓｗｏｒｄ,剑,lore,\n"
+            "sword,刀,weapon,\n"
+            "ＳＷＯＲＤ,,,delete\n"
+            "Shield,盾,armor,\n",
+            delimiter=",",
+        )
+        self.assertEqual(result.terms, {"Shield": "盾"})
+        self.assertEqual(result.rich_meta, {"Shield": {"domain": "armor"}})
+        self.assertEqual(result.deletes, ["ＳＷＯＲＤ"])
+        self.assertEqual(result.duplicate_overwrites, 2)
+
     def test_two_column_header_is_detected(self):
         # G-04: "Term,Translation" followed by real data is a header.
         result = parse_delimited_text(
@@ -118,6 +158,52 @@ class DelimitedImportTests(unittest.TestCase):
 
 
 class JsonImportTests(unittest.TestCase):
+    def test_unique_terms_require_linear_normalization_work(self):
+        from src.rag import glossary_import
+
+        count = 2000
+        text = json.dumps({"terms": [
+            {"term": f"Nord Blade {i}", "translation": f"译文{i}"}
+            for i in range(count)
+        ]})
+        with patch.object(glossary_import, "_normalize_import_key",
+                          wraps=glossary_import._normalize_import_key) as normalize:
+            result = parse_json_text(text)
+        self.assertEqual(len(result.terms), count)
+        self.assertLessEqual(normalize.call_count, count * 3)
+
+    def test_mixed_case_fields_retain_precedence_and_unknown_counts(self):
+        result = parse_json_text(json.dumps({"terms": [{
+            "TERM": "Nord Blade", "term": "Steel Blade",
+            " TRANSLATION ": ["钢剑", "钢刃"],
+            "DOMAIN": "weapon", "Priority": 5, "CONFIDENCE": 0.8,
+            "EXAMPLES": ["A steel blade"], "NOTE": "note",
+            "Extra": 1, "EXTRA": 2,
+        }]}))
+        self.assertEqual(result.terms, {"Steel Blade": "钢剑"})
+        self.assertEqual(result.unknown_fields, 2)
+        self.assertEqual(result.rich_meta["Steel Blade"], {
+            "domain": "weapon", "priority": 5.0, "confidence": 0.8,
+            "examples": ["A steel blade"], "note": "note", "variants": ["钢刃"],
+        })
+
+    def test_mapping_metadata_variants_limits_and_cancellation(self):
+        text = json.dumps({
+            "Sword": ["剑", "刃"],
+            "Shield": {"translation": "盾", "domain": "armor"},
+            "Bow": "弓",
+        })
+        result = parse_json_text(text, max_rows=2)
+        self.assertEqual(result.terms, {"Sword": "剑", "Shield": "盾"})
+        self.assertEqual(result.rich_meta, {
+            "Sword": {"variants": ["刃"]}, "Shield": {"domain": "armor"},
+        })
+        self.assertEqual(result.total_rows, 2)
+        self.assertEqual(result.limited_rows, 1)
+        stopped = parse_json_text(text, should_stop=lambda: True)
+        self.assertEqual(stopped.total_rows, 0)
+        self.assertEqual(stopped.terms, {})
+
     def test_json_v2_envelope_with_rich_fields(self):
         payload = {
             "format_version": 1,

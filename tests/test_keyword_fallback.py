@@ -125,6 +125,26 @@ class RegexFallbackNoiseTests(unittest.TestCase):
 
 
 class RegexFallbackPerformanceTests(unittest.TestCase):
+    def test_reuses_manager_snapshot_without_copying_or_mutating(self):
+        manager = _DummyGlossaryManager({"Whiterun Guard": "白漫卫兵"})
+        extractor = _Extractor(manager)
+        snapshot = manager._term_token_index
+        expected = {token: list(terms) for token, terms in snapshot.items()}
+
+        index, _ = extractor._get_fallback_index()
+        self.assertIs(index, snapshot)
+        self.assertIn("Whiterun Guard", extractor._extract_proper_nouns_regex(
+            "Talk to the Whiterun Guard."
+        ))
+        self.assertEqual(snapshot, expected)
+
+        manager.glossary["Solitude Guard"] = "独孤城卫兵"
+        manager._term_token_index = {"solitude": ["Solitude Guard"]}
+        updated, _ = extractor._get_fallback_index()
+        self.assertIs(updated, manager._term_token_index)
+        self.assertIsNot(updated, snapshot)
+        self.assertEqual(snapshot, expected)
+
     def test_index_is_cached_by_glossary_fingerprint(self):
         extractor = _Extractor(_DummyGlossaryManager({"Whiterun": "白漫城"}))
 

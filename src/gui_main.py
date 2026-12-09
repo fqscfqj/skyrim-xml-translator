@@ -1556,6 +1556,57 @@ class _DeferredRAGEngine:
         return getattr(engine, name)
 
 
+_ACTIVE_RAG_INIT_WORKERS: set = set()
+
+
+class _RAGInitWorker(QThread):
+    completed = pyqtSignal(object, object)
+
+    def __init__(self, proxy):
+        super().__init__()
+        self.proxy = proxy
+        self._shutdown_lock = threading.Lock()
+        self._work_finished = False
+        self._close_client = False
+
+    def close_clients_when_finished(self):
+        self.requestInterruption()
+        with self._shutdown_lock:
+            if self._close_client:
+                return
+            self._close_client = True
+            finished = self._work_finished
+        if finished:
+            self._close_clients()
+
+    def _close_clients(self):
+        try:
+            self.proxy.llm_client.close_clients()
+        except Exception:
+            pass
+
+    def run(self):
+        engine, error = None, None
+        try:
+            if not self.isInterruptionRequested():
+                engine = self.proxy.initialize()
+                if not self.isInterruptionRequested():
+                    try:
+                        engine.get_vector_index_status()
+                    except Exception:
+                        pass
+        except Exception as exc:
+            error = exc
+        finally:
+            with self._shutdown_lock:
+                self._work_finished = True
+                close_client = self._close_client
+            if close_client:
+                self._close_clients()
+        if not self.isInterruptionRequested():
+            self.completed.emit(engine, error)
+
+
 _ACTIVE_RAG_DEBUG_WORKERS: set = set()
 
 
@@ -2863,6 +2914,9 @@ class MainWindow(QMainWindow):
         self.rag_engine = _DeferredRAGEngine(self.config_manager, self.llm_client)
         self._rag_ready = False
         self._rag_init_scheduled = False
+        self._rag_init_worker = None
+        self._rag_init_error = None
+        self._closing = False
         # F-08: cached lower-cased glossary display strings + search debounce.
         self._glossary_search_cache: list[tuple[str, str]] = []
         self._glossary_search_cache_key = None
@@ -2918,6 +2972,10 @@ class MainWindow(QMainWindow):
         self.items_per_page = 200
 
         self.init_ui()
+        self._rag_retry_btn = QPushButton(i18n.t("btn_retry", "Retry"), self)
+        self._rag_retry_btn.clicked.connect(self._lazy_init_rag)
+        self.statusBar().addPermanentWidget(self._rag_retry_btn)
+        self._rag_retry_btn.hide()
 
     # --- F-13: lazy RAG startup -------------------------------------------
     def showEvent(self, event) -> None:
@@ -2925,33 +2983,53 @@ class MainWindow(QMainWindow):
         self._schedule_lazy_rag_init()
 
     def _schedule_lazy_rag_init(self) -> None:
-        if self._rag_ready or self._rag_init_scheduled:
+        if self._closing or self._rag_ready or self._rag_init_scheduled:
             return
         self._rag_init_scheduled = True
         # 0ms: run as soon as the window has painted, never on the startup path.
         QTimer.singleShot(0, self._lazy_init_rag)
 
     def _lazy_init_rag(self) -> None:
-        """Build the real RAGEngine after the window is visible (F-13)."""
-        if self._rag_ready:
+        """Build and warm the real engine without blocking the event loop."""
+        if self._closing or self._rag_ready or self._rag_init_worker is not None:
             return
         self._rag_init_scheduled = True
+        self._rag_init_error = None
+        self._rag_retry_btn.hide()
+        self._set_rag_dependent_controls_enabled(False)
+        self._show_status_hint(i18n.t("msg_rag_index_initializing"))
         proxy = self.rag_engine
-        factory = getattr(self, "_rag_engine_factory", None)
-        if callable(factory) and hasattr(proxy, "_factory"):
-            try:
-                proxy._factory = factory
-            except Exception:
-                pass
-        try:
-            proxy.initialize()
-        except Exception as exc:
+        factory = self._rag_engine_factory
+        if callable(factory):
+            proxy._factory = factory
+        worker = _RAGInitWorker(proxy)
+        self._rag_init_worker = worker
+        _ACTIVE_RAG_INIT_WORKERS.add(worker)
+        worker.completed.connect(self._on_rag_initialized)
+        worker.finished.connect(self._on_rag_init_finished)
+        worker.finished.connect(lambda w=worker: _ACTIVE_RAG_INIT_WORKERS.discard(w))
+        worker.finished.connect(worker.deleteLater)
+        worker.start()
+
+    def _on_rag_init_finished(self) -> None:
+        self._rag_init_worker = None
+        self._rag_init_scheduled = False
+        if not self._closing and self._rag_init_error is not None:
+            self._rag_retry_btn.setEnabled(True)
+
+    def _on_rag_initialized(self, engine, error) -> None:
+        if self._closing:
+            return
+        if error is not None:
             self._rag_ready = False
-            log_emit(self.log, self.config_manager, 'ERROR',
-                     i18n.t("msg_rag_index_init_failed").format(error=exc),
-                     exc=exc, module='gui_main', func='_lazy_init_rag')
-            self._show_status_hint(i18n.t("msg_rag_index_init_failed").format(error=exc))
+            self._rag_init_error = error
+            message = i18n.t("msg_rag_index_init_failed").format(error=error)
+            log_emit(self.log, self.config_manager, 'ERROR', message,
+                     exc=error, module='gui_main', func='_lazy_init_rag')
+            self._show_status_hint(message)
             self._set_rag_dependent_controls_enabled(False)
+            self._rag_retry_btn.setEnabled(False)
+            self._rag_retry_btn.show()
             return
         self._rag_ready = True
         self._set_rag_dependent_controls_enabled(True)
@@ -3011,16 +3089,20 @@ class MainWindow(QMainWindow):
 
     def _ensure_rag_ready(self, notify: bool = True):
         """Return the live engine, or None + a hint while it is still loading."""
+        if getattr(self, "_closing", False):
+            return None
         engine = getattr(self, "rag_engine", None)
         if engine is not None:
             ready_flag = getattr(engine, "is_ready", None)
-            # Objects without an is_ready flag are assumed to be real engines
-            # (e.g. tests injecting one directly).
-            if ready_flag is None or ready_flag:
+            # Injected real engines need no startup gate.
+            if ready_flag is None or (ready_flag and self._rag_ready):
                 return engine
+        error = getattr(self, "_rag_init_error", None)
         if notify:
-            self._show_status_hint(i18n.t("msg_rag_index_initializing"))
-        if not getattr(self, "_rag_init_scheduled", False):
+            message = (i18n.t("msg_rag_index_init_failed").format(error=error)
+                       if error is not None else i18n.t("msg_rag_index_initializing"))
+            self._show_status_hint(message)
+        if error is None and not getattr(self, "_rag_init_scheduled", False):
             self._schedule_lazy_rag_init()
         return None
 
@@ -3848,6 +3930,11 @@ class MainWindow(QMainWindow):
             if a0 is not None:
                 a0.ignore()
             return
+        self._closing = True
+        rag_worker = getattr(self, "_rag_init_worker", None)
+        if rag_worker is not None:
+            # A running constructor cannot be cancelled; it owns client cleanup.
+            rag_worker.close_clients_when_finished()
         # P0-03: cooperative shutdown. Stop -> wait for threads -> persist the
         # translation cache -> close HTTP clients -> accept. Everything is
         # best-effort so a failing worker/client never blocks or crashes close.
@@ -3887,10 +3974,11 @@ class MainWindow(QMainWindow):
                 save_cache()
         except Exception:
             pass
-        try:
-            self.translator.llm_client.close_clients()
-        except Exception:
-            pass
+        if rag_worker is None:
+            try:
+                self.translator.llm_client.close_clients()
+            except Exception:
+                pass
         try:
             self._stop_task_completion_audio()
         except Exception:
@@ -4598,10 +4686,12 @@ class MainWindow(QMainWindow):
         action_layout = QHBoxLayout()
         delete_btn = QPushButton(i18n.t("btn_delete_selected"))
         delete_btn.clicked.connect(self.delete_selected_terms)
+        self.delete_term_btn = delete_btn
         action_layout.addWidget(delete_btn)
         
         import_btn = QPushButton(i18n.t("btn_import_glossary"))
         import_btn.clicked.connect(self.import_csv)
+        self.import_glossary_btn = import_btn
         action_layout.addWidget(import_btn)
         layout.addLayout(action_layout)
 
@@ -4609,6 +4699,7 @@ class MainWindow(QMainWindow):
         rebuild_layout = QHBoxLayout()
         rebuild_btn = QPushButton(i18n.t("btn_rebuild_index"))
         rebuild_btn.clicked.connect(self.rebuild_index)
+        self.rebuild_index_btn = rebuild_btn
 
         self.pause_btn = QPushButton(i18n.t("btn_pause"))
         self.pause_btn.clicked.connect(self.pause_glossary_task)
@@ -5707,11 +5798,15 @@ class MainWindow(QMainWindow):
 
     def _append_log_text(self, formatted: str) -> None:
         """GUI-thread log sink; queues lines and (re)starts the flush timer."""
+        if getattr(self, "_closing", False):
+            return
         self._enqueue_log_text(formatted)
         if not self._log_flush_timer.isActive():
             self._log_flush_timer.start()
 
     def log(self, message):
+        if getattr(self, "_closing", False):
+            return
         formatted = self._format_compat_log_line(str(message))
         # F-14: QTimer.start() is only legal in the owning (GUI) thread.  Worker
         # threads hop through a queued signal instead of touching the timer.
@@ -6472,7 +6567,8 @@ class MainWindow(QMainWindow):
             if source_item and dest_item and source_item.text() and dest_item.text():
                 can_visualize = True
         
-        self.visualize_rag_btn.setEnabled(can_visualize)
+        self.visualize_rag_btn.setEnabled(
+            can_visualize and getattr(self, "_rag_ready", True))
 
     @classmethod
     def _get_xtranslator_entry_context(cls, node) -> dict[str, str]:

@@ -1014,7 +1014,7 @@ class LocalKeywordPathTests(unittest.TestCase):
                 rag.get_vector_index_status = lambda: SimpleNamespace(is_ready=index_ready)
                 translator = _make_translator(_ScriptedLLM([]), rag=rag)
 
-                direct = translator._run_rag_phase("Health")
+                direct = translator._run_rag_phase("Health", local_only=True)
                 self.assertEqual("local_match", direct["keyword_debug"]["retrieval_route"])
                 translator._run_rag_phase("Unknown Label", local_only=True)
                 self.assertEqual(0, rag.extract_calls)
@@ -1051,6 +1051,65 @@ class LocalKeywordPathTests(unittest.TestCase):
 
         self.assertEqual("未知标签", translated)
         self.assertEqual(["keyword-model", "translation-model"], requests)
+
+    def test_configured_search_is_used_despite_local_reference_in_single_and_batch(self):
+        config = _FakeConfig({
+            ("llm", "api_key"): "main-key",
+            ("llm", "model"): "translation-model",
+            ("llm_search", "model"): "keyword-model",
+        })
+        for batched in (False, True):
+            with self.subTest(batched=batched):
+                requests = []
+
+                def complete(**kwargs):
+                    model = kwargs["model"]
+                    requests.append(model)
+                    if model == "keyword-model":
+                        content = '["Thane"]'
+                    elif batched:
+                        content = '[{"id":0,"translation":"当心，武卫。"},{"id":1,"translation":"您好，武卫。"}]'
+                    else:
+                        content = '{"translation":"当心，武卫。"}'
+                    return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=content))])
+
+                sdk = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=complete)))
+                with patch("src.llm.client._openai_class", return_value=lambda **kwargs: sdk):
+                    llm = LLMClient(config)
+                entries = {"Thane of the Pale": "苍原武卫", "Thane of Falkreath": "佛克瑞斯武卫"}
+                rag = _LocalExtractionRAG(config, entries)
+                rag._keyword_extractor.llm_client = llm
+                rag.extract_keywords = rag._keyword_extractor.extract
+                rag.get_vector_index_status = lambda: SimpleNamespace(is_ready=False)
+                translator = _make_translator(llm, rag=rag)
+
+                if batched:
+                    results = translator.translate_batch_texts(
+                        ["On guard, Thane.", "Greetings, Thane."], return_debug_info=True)
+                else:
+                    results = [translator.translate_text(
+                        "On guard, Thane.", max_retries=0, return_debug_info=True)]
+
+                self.assertEqual(["keyword-model"] * len(results) + ["translation-model"], requests)
+                for _text, debug in results:
+                    self.assertEqual(entries, debug["reference_terms"])
+                    self.assertEqual({}, debug["matched_terms"])
+
+    def test_ready_index_preserves_required_terms_only_from_local_evidence(self):
+        config = _FakeConfig({("llm_search", "model"): "keyword-model"})
+        terms = {"Whiterun": "雪漫城", "Windhelm": "风盔城"}
+        rag = _FakeRAG(config, glossary=terms, terms=terms, keywords=["Windhelm"],
+                       rich_meta={term: {"domain": "location"} for term in terms})
+        rag.search_local_terms = lambda *args, **kwargs: ({"Whiterun": "雪漫城"}, [])
+        rag.get_vector_index_status = lambda: SimpleNamespace(is_ready=True)
+        translator = _make_translator(_ScriptedLLM([]), rag=rag)
+        source = "We left Whiterun and rode to Windhelm."
+
+        result = translator._apply_glossary_policy_to_rag_result(source, translator._run_rag_phase(source))
+
+        self.assertEqual(1, rag.extract_calls)
+        self.assertEqual("required", result["glossary_decisions"]["Whiterun"].level)
+        self.assertEqual("reference", result["glossary_decisions"]["Windhelm"].level)
 
     def test_empty_glossary_skips_rag_entirely(self):
         config = _FakeConfig()

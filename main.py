@@ -8,7 +8,6 @@ import time
 import faulthandler
 from typing import Optional, TextIO
 from PyQt6.QtWidgets import QApplication, QMessageBox
-from PyQt6.QtCore import QTimer
 from PyQt6.QtGui import QPalette, QColor
 from src.gui_main import MainWindow
 from src.logging_helper import emit as log_emit, _redact_sensitive_text
@@ -30,18 +29,6 @@ def _should_emit_thread_log(message: str, interval: float = 5.0) -> bool:
         for key, _ in sorted(_THREAD_LOG_LAST.items(), key=lambda kv: kv[1])[:100]:
             _THREAD_LOG_LAST.pop(key, None)
     return True
-
-
-def _lazy_warm_index(window) -> None:
-    try:
-        engine = getattr(window, "rag_engine", None)
-        if engine is None:
-            return
-        status_fn = getattr(engine, "get_vector_index_status", None)
-        if callable(status_fn):
-            status_fn()
-    except Exception:
-        pass
 
 
 def _build_dark_palette() -> QPalette:
@@ -261,12 +248,6 @@ def main():
 
     window = MainWindow()
     window.show()
-    try:
-        QTimer.singleShot(0, lambda: threading.Thread(
-            target=_lazy_warm_index, args=(window,), daemon=True).start())
-    except Exception:
-        pass
-
     exit_code = app.exec()
     try:
         if _FAULT_LOG_STREAM:

@@ -651,14 +651,16 @@ class PromptBuilder:
 
     def resolve_glossary(self, source_text: str, matched_terms: dict, *,
                          rich_meta=None, reference_terms=None, context_hint=None,
-                         allow_required=True, mcm_ui_mode=False) -> dict[str, GlossaryDecision]:
+                         allow_required=True, required_candidates=None,
+                         mcm_ui_mode=False) -> dict[str, GlossaryDecision]:
         return resolve_glossary(
             source_text, matched_terms, rich_meta=rich_meta, reference_terms=reference_terms,
             context_hint=context_hint,
             target_lang=self.config.get("general", "target_language", "zh"),
             domain_filter=self._config_bool(
                 self.config.get("rag", "glossary_domain_filter_enabled", True), True),
-            allow_required=allow_required, mcm_ui_mode=mcm_ui_mode,
+            allow_required=allow_required, required_candidates=required_candidates,
+            mcm_ui_mode=mcm_ui_mode,
         )
 
     @classmethod

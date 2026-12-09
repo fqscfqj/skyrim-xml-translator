@@ -17,6 +17,8 @@ for a unit test. Instead they use ``MainWindow.__new__(MainWindow)`` (skips
 from __future__ import annotations
 
 import os
+import threading
+import time
 import types
 
 # Must be set before QApplication is created (Qt plugin selection).
@@ -24,7 +26,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 
-from PyQt6.QtCore import QItemSelectionModel, QPoint, Qt
+from PyQt6.QtCore import QItemSelectionModel, QPoint, Qt, QThread, QTimer
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import (
     QAbstractSpinBox, QApplication, QComboBox, QProgressBar, QPushButton,
@@ -648,7 +650,18 @@ def _make_test_window(monkeypatch, tmp_path):
 
     monkeypatch.setattr(gui, "ConfigManager", lambda: _FakeConfigManager(tmp_path))
     monkeypatch.setattr(gui, "LLMClient", _FakeLLMClientForWindow)
-    return gui.MainWindow()
+    window = gui.MainWindow()
+    window._rag_engine_factory = lambda: _FakeRagEngine(
+        window.config_manager, window.llm_client)
+    return window
+
+
+def _wait_for(qt_app, condition, timeout=3.0):
+    deadline = time.monotonic() + timeout
+    while not condition() and time.monotonic() < deadline:
+        qt_app.processEvents()
+        QTest.qWait(10)
+    assert condition(), "timed out waiting for Qt worker result"
 
 
 def _show_settings_control(qt_app, window, widget):
@@ -764,6 +777,7 @@ def test_rag_is_deferred_then_becomes_ready(qt_app, monkeypatch, tmp_path):
         window._rag_engine_factory = lambda: _FakeRagEngine(
             window.config_manager, window.llm_client)
         window._lazy_init_rag()
+        _wait_for(qt_app, lambda: window._rag_ready and window._rag_init_worker is None)
 
         assert window.rag_engine.is_ready is True
         assert window._rag_ready is True
@@ -775,6 +789,187 @@ def test_rag_is_deferred_then_becomes_ready(qt_app, monkeypatch, tmp_path):
         assert window.rag_engine.get_engine() is engine
     finally:
         window.close()
+
+
+@pytest.mark.parametrize("slow_phase", ["factory", "warmup"])
+def test_rag_startup_keeps_event_loop_responsive(qt_app, monkeypatch, tmp_path, slow_phase):
+    window = _make_test_window(monkeypatch, tmp_path)
+    release = threading.Event()
+    entered = threading.Event()
+    calls, threads, refreshed = [], [], []
+    original_refresh = window.refresh_term_list
+
+    def refresh():
+        refreshed.append(QThread.currentThread())
+        original_refresh()
+
+    def pause(phase):
+        threads.append(QThread.currentThread())
+        if phase == slow_phase:
+            entered.set()
+            assert release.wait(5), "slow startup was not released"
+
+    class Engine(_FakeRagEngine):
+        def get_vector_index_status(self):
+            pause("warmup")
+            return super().get_vector_index_status()
+
+    def factory():
+        calls.append(True)
+        pause("factory")
+        return Engine(window.config_manager, window.llm_client)
+
+    window._rag_engine_factory = factory
+    window.refresh_term_list = refresh
+    ticks = []
+    timer = QTimer()
+    timer.setInterval(5)
+    timer.timeout.connect(lambda: ticks.append(True))
+    try:
+        window._lazy_init_rag()
+        worker = window._rag_init_worker
+        assert entered.wait(2)
+        timer.start()
+        _wait_for(qt_app, lambda: len(ticks) >= 3)
+        for _ in range(3):
+            window._lazy_init_rag()
+            window._schedule_lazy_rag_init()
+            assert window._ensure_rag_ready(notify=False) is None
+        assert window._rag_init_worker is worker
+        assert calls == [True]
+        assert not window._rag_ready
+        for name in ("start_btn", "trans_sel_btn", "visualize_rag_btn", "add_term_btn",
+                     "delete_term_btn", "import_glossary_btn", "rebuild_index_btn"):
+            assert not getattr(window, name).isEnabled(), name
+        assert not refreshed
+        release.set()
+        _wait_for(qt_app, lambda: window._rag_ready and window._rag_init_worker is None)
+        assert all(thread is not qt_app.thread() for thread in threads)
+        assert refreshed == [qt_app.thread()]
+        assert window.term_list.count() == 2
+        assert window.add_term_btn.isEnabled()
+        window._lazy_init_rag()
+        assert calls == [True]
+    finally:
+        timer.stop()
+        release.set()
+        _wait_for(qt_app, lambda: window._rag_init_worker is None)
+        window.close()
+
+
+def test_rag_initialization_failure_can_be_retried(qt_app, monkeypatch, tmp_path):
+    window = _make_test_window(monkeypatch, tmp_path)
+    attempts = []
+
+    def factory():
+        attempts.append(QThread.currentThread())
+        if len(attempts) == 1:
+            raise RuntimeError("controlled startup failure")
+        return _FakeRagEngine(window.config_manager, window.llm_client)
+
+    window._rag_engine_factory = factory
+    try:
+        window._lazy_init_rag()
+        _wait_for(qt_app, lambda: window._rag_init_worker is None)
+        assert not window._rag_ready
+        assert not window.rag_engine.is_ready
+        assert not window._rag_init_scheduled
+        assert "controlled startup failure" in window.statusBar().currentMessage()
+        assert not window._rag_retry_btn.isHidden()
+        assert window._rag_retry_btn.isEnabled()
+        assert not window.start_btn.isEnabled()
+        assert not window.add_term_btn.isEnabled()
+        assert window._ensure_rag_ready(notify=False) is None
+        qt_app.processEvents()
+        assert len(attempts) == 1
+        window._rag_retry_btn.click()
+        _wait_for(qt_app, lambda: window._rag_ready and window._rag_init_worker is None)
+        assert len(attempts) == 2
+        assert window._rag_init_error is None
+        assert window._rag_retry_btn.isHidden()
+        assert window.start_btn.isEnabled()
+        assert window.term_list.count() == 2
+    finally:
+        _wait_for(qt_app, lambda: window._rag_init_worker is None)
+        window.close()
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_close_during_rag_initialization_defers_client_cleanup(
+    qt_app, monkeypatch, tmp_path, fail,
+):
+    import src.gui_main as gui
+
+    window = _make_test_window(monkeypatch, tmp_path)
+    window.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+    release, entered = threading.Event(), threading.Event()
+    events = []
+    window.llm_client.close_clients = lambda: events.append("closed")
+
+    def factory():
+        entered.set()
+        assert release.wait(5), "slow startup was not released"
+        assert "closed" not in events
+        window.log("late initialization log")
+        events.append("factory done")
+        if fail:
+            raise RuntimeError("late failure")
+        return _FakeRagEngine(window.config_manager, window.llm_client)
+
+    window._rag_engine_factory = factory
+    try:
+        window._lazy_init_rag()
+        worker = window._rag_init_worker
+        assert entered.wait(2)
+        started = time.monotonic()
+        assert window.close()
+        assert time.monotonic() - started < 0.5
+        assert worker.parent() is None
+        assert worker in gui._ACTIVE_RAG_INIT_WORKERS
+        assert worker.isRunning()
+        assert not events
+        assert window._closing
+        assert not window._rag_ready
+        window._lazy_init_rag()
+        assert window._rag_init_worker is worker
+        QTest.qWait(20)  # Deliver deletion before the constructor returns.
+        release.set()
+        assert worker.wait(3000)
+        _wait_for(qt_app, lambda: worker not in gui._ACTIVE_RAG_INIT_WORKERS)
+        assert events == ["factory done", "closed"]
+        assert not window._rag_ready
+    finally:
+        release.set()
+        if worker in gui._ACTIVE_RAG_INIT_WORKERS:
+            worker.wait(3000)
+            qt_app.processEvents()
+
+
+def test_close_before_queued_rag_result_ignores_ui_update(qt_app, monkeypatch, tmp_path):
+    window = _make_test_window(monkeypatch, tmp_path)
+    events = []
+    window.llm_client.close_clients = lambda: events.append("closed")
+    window._lazy_init_rag()
+    assert window._rag_init_worker.wait(3000)
+    assert not window._rag_ready
+    assert window.close()
+    window.refresh_term_list = lambda: events.append("refresh")
+    window._set_rag_dependent_controls_enabled = lambda _: events.append("controls")
+    window._show_status_hint = lambda *args, **kwargs: events.append("status")
+    _wait_for(qt_app, lambda: window._rag_init_worker is None)
+    assert events == ["closed"]
+    assert not window._rag_ready
+
+
+def test_close_before_rag_timer_does_not_start_factory(qt_app, monkeypatch, tmp_path):
+    window = _make_test_window(monkeypatch, tmp_path)
+    calls = []
+    window._rag_engine_factory = lambda: calls.append(True)
+    window._schedule_lazy_rag_init()
+    window.close()
+    qt_app.processEvents()
+    assert not calls
+    assert window._rag_init_worker is None
 
 
 def test_theme_switch_with_10k_rows_is_under_half_second(qt_app, monkeypatch, tmp_path):

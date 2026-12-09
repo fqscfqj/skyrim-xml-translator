@@ -1,9 +1,16 @@
+import builtins
+import sys
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import httpx
 import openai
+
+try:
+    import httpx2
+except ImportError:  # Older supported OpenAI SDKs only install httpx.
+    httpx2 = None
 
 from src.llm.retry import (
     ErrorType,
@@ -110,10 +117,33 @@ class RetryClassificationTests(unittest.TestCase):
         self.assertEqual(classify_error(exc), ErrorType.TIMEOUT)
 
     def test_httpx_and_builtin_timeouts_map_to_timeout(self):
-        self.assertEqual(
-            classify_error(httpx.ReadTimeout("slow")), ErrorType.TIMEOUT
-        )
+        for transport in (httpx, httpx2):
+            if transport is None:
+                continue
+            with self.subTest(transport=transport.__name__):
+                self.assertEqual(classify_error(transport.ReadTimeout("slow")), ErrorType.TIMEOUT)
+                self.assertEqual(classify_error(transport.ConnectError("offline")), ErrorType.CONNECTION_ERROR)
         self.assertEqual(classify_error(TimeoutError("timed out")), ErrorType.TIMEOUT)
+
+    @unittest.skipIf(httpx2 is None, "SDK does not use httpx2")
+    def test_retry_does_not_load_legacy_httpx_on_first_httpx2_failure(self):
+        imports = []
+        original_import = builtins.__import__
+
+        def track_import(name, *args, **kwargs):
+            if name == "httpx":
+                imports.append(name)
+                raise ImportError("legacy httpx is not loaded")
+            return original_import(name, *args, **kwargs)
+
+        request = httpx2.Request("POST", "https://api.test/v1/chat/completions")
+        with patch.dict(sys.modules), patch("builtins.__import__", side_effect=track_import):
+            sys.modules.pop("httpx", None)
+            self.assertEqual(
+                classify_error(openai.APIConnectionError(request=request)),
+                ErrorType.CONNECTION_ERROR,
+            )
+        self.assertEqual(imports, [])
 
     def test_status_code_policy(self):
         cases = (

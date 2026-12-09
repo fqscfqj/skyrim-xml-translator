@@ -15,19 +15,24 @@ Output: JSONv2 envelope compatible with src/rag/glossary_import.py:
      {"term": en, "translation": zh, "domain": ..., "pos": ...,
       "source": "<file>/<TYPE>", "note": "formid=0x..."}, ...]}
 
-Dedup policy: same EN text appearing in several .sst files keeps the first
-occurrence (stable file order); duplicates counted and reported. Empty EN or
-empty ZH entries are skipped and counted.
+Dedup policy: entries are grouped by the same normalized key the importer uses
+(NFKC + strip + lower), so the package never relies on import-time overwrites.
+When one key carries several Chinese translations the most frequent one wins
+(ties keep the earliest occurrence); the exported term keeps the most frequent
+original spelling. Untranslated leftovers (translation identical to the source)
+are dropped unless --keep-identity is passed.
 """
 
 from __future__ import annotations
 
 import argparse
+import collections
 import datetime
 import json
 import re
 import struct
 import sys
+import unicodedata
 from pathlib import Path
 
 TYPE_RE = re.compile(rb'^[A-Z0-9_]{8}$')
@@ -260,18 +265,29 @@ def parse_sst(path: Path):
         yield rawtype.decode('ascii'), fid, status, src, dst
 
 
-def convert(src_dir: Path, out_path: Path, dry_run: bool = False, max_rows: int = 0):
+def _dedup_key(text: str) -> str:
+    """Mirror src.rag.glossary_import._normalize_import_key."""
+    return unicodedata.normalize("NFKC", text).strip().lower()
+
+
+def _most_common(counter: "collections.Counter[str]") -> str:
+    """Most frequent value; ties resolved by first insertion order."""
+    return max(counter.items(), key=lambda item: (item[1], -list(counter).index(item[0])))[0]
+
+
+def convert(src_dir: Path, out_path: Path, dry_run: bool = False, max_rows: int = 0,
+            keep_identity: bool = False):
     files = sorted(
         [p for p in src_dir.iterdir() if p.is_file() and p.suffix.lower() == ".sst"],
         key=lambda p: p.name.lower(),
     ) if src_dir.is_dir() else []
     if not files:
         raise SystemExit(f'No .sst files in {src_dir}')
-    merged: dict[str, dict] = {}
+    groups: dict[str, dict] = {}
     per_file_counts: dict[str, int] = {}
     dup = 0
     skipped_empty = 0
-    limited = 0
+    skipped_identity = 0
     max_rows = max(0, int(max_rows or 0))
     for fp in files:
         n = 0
@@ -281,23 +297,44 @@ def convert(src_dir: Path, out_path: Path, dry_run: bool = False, max_rows: int 
             if not en or not zh:
                 skipped_empty += 1
                 continue
-            if en in merged:
+            if not keep_identity and _dedup_key(en) == _dedup_key(zh):
+                skipped_identity += 1
+                continue
+            key = _dedup_key(en)
+            group = groups.get(key)
+            if group is None:
+                if max_rows and len(groups) >= max_rows:
+                    continue
+                group = groups[key] = {
+                    'surfaces': collections.Counter(),
+                    'translations': collections.Counter(),
+                    'meta': {},
+                }
+            else:
                 dup += 1
-                continue
-            if max_rows and len(merged) >= max_rows:
-                limited += 1
-                continue
-            merged[en] = {
-                'term': en,
-                'translation': zh,
-                'domain': domain_for(rectype),
-                'source': f'{fp.name}/{rectype}',
-                'note': f'formid=0x{fid:08X} sst_status={status}',
-            }
+            group['surfaces'][en] += 1
+            if zh not in group['translations']:
+                group['meta'][zh] = (fp.name, rectype, fid, status)
+            group['translations'][zh] += 1
             n += 1
         per_file_counts[fp.name] = n
-        print(f'{fp.name}: {n} new terms')
-    print(f'TOTAL unique: {len(merged)}, duplicates skipped: {dup}, empty skipped: {skipped_empty}, limited: {limited}')
+        print(f'{fp.name}: {n} records')
+    conflicts = sum(1 for g in groups.values() if len(g['translations']) > 1)
+    merged: dict[str, dict] = {}
+    for group in groups.values():
+        term = _most_common(group['surfaces'])
+        zh = _most_common(group['translations'])
+        fname, rectype, fid, status = group['meta'][zh]
+        merged[term] = {
+            'term': term,
+            'translation': zh,
+            'domain': domain_for(rectype),
+            'source': f'{fname}/{rectype}',
+            'note': f'formid=0x{fid:08X} sst_status={status}',
+        }
+    print(f'TOTAL unique: {len(merged)}, duplicate records merged: {dup}, '
+          f'conflicting terms resolved by frequency: {conflicts}, '
+          f'empty skipped: {skipped_empty}, untranslated skipped: {skipped_identity}')
     if dry_run:
         return
     payload = {
@@ -328,6 +365,8 @@ def convert(src_dir: Path, out_path: Path, dry_run: bool = False, max_rows: int 
             pass
     size_mb = out_path.stat().st_size / 1_048_576
     print(f'WROTE {out_path} ({size_mb:.1f} MB)')
+    if size_mb > 50:
+        print('WARNING: exceeds the 50 MiB glossary import limit; split before importing')
 
 
 def main(argv=None):
@@ -338,8 +377,11 @@ def main(argv=None):
     ap.add_argument('--dry-run', action='store_true', help='only count, do not write')
     ap.add_argument('--max-rows', type=int, default=0,
                     help='max terms to keep (0=unlimited, same as glossary import)')
+    ap.add_argument('--keep-identity', action='store_true',
+                    help='keep entries whose translation equals the source text')
     args = ap.parse_args(argv)
-    convert(Path(args.src_dir), Path(args.out), dry_run=args.dry_run, max_rows=args.max_rows)
+    convert(Path(args.src_dir), Path(args.out), dry_run=args.dry_run,
+            max_rows=args.max_rows, keep_identity=args.keep_identity)
 
 
 if __name__ == '__main__':
