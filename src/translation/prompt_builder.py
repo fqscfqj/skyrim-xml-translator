@@ -260,23 +260,7 @@ class PromptBuilder:
         if dialogue_whitespace_rules:
             sections.append(dialogue_whitespace_rules.strip())
 
-        # Q-46: the previous line of the same conversation is data-only
-        # context.  Explicit argument wins; context_hint is the GUI default.
-        previous_line = self._build_previous_source_context(
-            previous_source,
-            context_hint=context_hint,
-            source_text=source_text,
-        )
-        if previous_line:
-            sections.append(previous_line)
-
-        # Q-37: long-text chunk anchor so the model translates only this slice.
-        chunk_context = self._build_chunk_context(chunk_index, chunk_total)
-        if chunk_context:
-            sections.append(chunk_context)
-
-        # Glossary matches vary per source, so keep them after stable
-        # style/context rules and immediately before the source text.
+        # Repeated glossary context can be reused before per-line dialogue or chunk data.
         glossary_context = prebuilt_glossary_context
         if glossary_context is None:
             glossary_context = self.build_glossary_context(
@@ -293,6 +277,18 @@ class PromptBuilder:
             # Keep the stable glossary policy before per-request entries so
             # provider prefix caches can reuse it across different sources.
             sections.append(f"{glossary_append.strip()}\n{glossary_context}")
+
+        chunk_context = self._build_chunk_context(chunk_index, chunk_total)
+        if chunk_context:
+            sections.append(chunk_context)
+
+        previous_line = self._build_previous_source_context(
+            previous_source,
+            context_hint=context_hint,
+            source_text=source_text,
+        )
+        if previous_line:
+            sections.append(previous_line)
 
         # Source text section
         user_template = self.prompt_manager.get(
@@ -386,7 +382,7 @@ class PromptBuilder:
             if glossary_context:
                 glossary_append = self._glossary_instruction()
                 glossary_append = self.apply_prompt_vars(glossary_append, prompt_vars)
-                item_parts.append(f"{glossary_append.strip()}\n{glossary_context}")
+                item_parts.append(glossary_append.strip())
 
             if mcm_ui_mode:
                 item_parts.append(self._build_mcm_ui_rules(
@@ -399,6 +395,9 @@ class PromptBuilder:
                 context_hint, source_text)
             if dialogue_whitespace_rules:
                 item_parts.append(dialogue_whitespace_rules.strip())
+
+            if glossary_context:
+                item_parts.append(glossary_context)
 
             previous_source = item.get("previous_source")
             if previous_source is None and context_hint:
@@ -718,13 +717,18 @@ class PromptBuilder:
         partial_reference_lines: list[str] = []
         partial_reference_hint_values: list[str] = []
 
-        def priority(item: tuple) -> int:
+        def sort_key(item: tuple) -> tuple[int, str, str]:
+            term, entry = item
             try:
-                return int(item[1].meta.get("priority", 0) or 0)
+                priority = int(entry.meta.get("priority", 0) or 0)
             except (TypeError, ValueError):
-                return 0
+                priority = 0
+            # Canonicalize required ties without changing relevance-based reference trimming.
+            if entry.level == "required":
+                return -priority, term.casefold(), term
+            return -priority, "", ""
 
-        for term, entry in sorted(decisions.items(), key=priority, reverse=True):
+        for term, entry in sorted(decisions.items(), key=sort_key):
             if entry.level == "excluded":
                 continue
             if len(term) > (240 if entry.related else 100) and not entry.full_source:

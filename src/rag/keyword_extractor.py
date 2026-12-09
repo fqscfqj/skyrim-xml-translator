@@ -565,13 +565,15 @@ class KeywordExtractor:
         if placeholder not in template:
             return "", template
 
-        sections = template.rsplit("\n\n", 1)
-        if len(sections) == 2 and placeholder in sections[1]:
-            return sections[0].strip(), sections[1].strip()
+        first_placeholder = template.index(placeholder)
+        # Keep every source placeholder in the user suffix, including custom templates.
+        section_index = template.rfind("\n\n", 0, first_placeholder)
+        if section_index >= 0:
+            return template[:section_index].strip(), template[section_index:].strip()
 
         for marker in ("原文：", "Input:", "Text:"):
-            marker_index = template.rfind(marker)
-            if marker_index >= 0 and placeholder in template[marker_index:]:
+            marker_index = template.rfind(marker, 0, first_placeholder)
+            if marker_index >= 0:
                 return template[:marker_index].rstrip(), template[marker_index:].strip()
 
         return "", template

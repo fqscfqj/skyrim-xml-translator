@@ -1,6 +1,7 @@
 import unittest
 
 from src.prompt.prompt_manager import PromptManager
+from src.translation.glossary_applicability import GlossaryDecision
 from src.translation.prompt_builder import PromptBuilder
 from src.translation.style_profiles import StyleProfileResolver
 from src.translation.text_analyzer import TextAnalyzer
@@ -422,6 +423,69 @@ class PromptBuilderStyleProfileTests(unittest.TestCase):
         self.assertIn("<<<GLOSSARY_DATA>>>", user_prompt)
         self.assertIn("<<<END_GLOSSARY_DATA>>>", user_prompt)
         self.assertIn("原文：Speak, traveler.", user_prompt)
+
+    def test_single_prompt_reuses_glossary_prefix_before_previous_line_and_chunk(self):
+        builder = PromptBuilder(PromptManager(), _DummyConfig())
+        prompts = [builder.build(
+            "Go to Whiterun.", {"Whiterun": "白漫城"},
+            context_hint={"record_type": "DIAL"},
+            previous_source=previous, chunk_index=index, chunk_total=3,
+        ) for index, previous in ((1, "Wait here."), (2, "Follow me."))]
+        self.assertEqual(prompts[0][0], prompts[1][0])
+        prefixes = [user.split("分段上下文：", 1)[0] for _, user in prompts]
+        self.assertEqual(prefixes[0], prefixes[1])
+        self.assertIn("Whiterun -> 白漫城", prefixes[0])
+        self.assertIn("<<<END_GLOSSARY_DATA>>>", prefixes[0])
+        for (index, previous), (_, user) in zip(
+                ((1, "Wait here."), (2, "Follow me.")), prompts):
+            self.assertIn(f"第 {index}/3 段", user)
+            self.assertIn(f"<<<PREVIOUS_SOURCE>>>\n{previous}\n", user)
+            self.assertLess(user.index("<<<END_PREVIOUS_SOURCE>>>"), user.index("<<<SOURCE_TEXT>>>"))
+
+    def test_batch_static_rules_precede_dynamic_glossary(self):
+        builder = PromptBuilder(PromptManager(), _DummyConfig())
+        for context, mcm, rule in (
+            ({"file_type": "mcm", "entry_type": "option"}, True, "MCM 界面文本"),
+            ({"record_type": "DIAL", "whitespace_policy": TextAnalyzer.WHITESPACE_POLICY_RELAXED_SPACES},
+             False, "普通对话空白上下文"),
+        ):
+            users = [builder.build_batch([{
+                "id": 0, "text": "Go there.", "context_hint": context,
+                "glossary_context": f"<<<GLOSSARY_DATA>>>\n{term}\n<<<END_GLOSSARY_DATA>>>",
+            }], mcm_ui_mode=mcm)[1] for term in ("Whiterun -> 白漫城", "Riften -> 裂谷城")]
+            with self.subTest(rule=rule):
+                prefixes = [user.split("<<<GLOSSARY_DATA>>>", 1)[0] for user in users]
+                self.assertEqual(prefixes[0], prefixes[1])
+                self.assertIn(rule, prefixes[0])
+                self.assertIn(builder._glossary_instruction(), prefixes[0])
+
+    def test_required_glossary_order_is_stable_with_priority_preserved(self):
+        builder = PromptBuilder(PromptManager(), _DummyConfig())
+        source = "Travel from Whiterun through Riften to Solitude."
+        terms = {"Whiterun": "白漫城", "Riften": "裂谷城", "Solitude": "独孤城"}
+        meta = {term: {"domain": "location"} for term in terms}
+        meta["Whiterun"]["priority"] = 10
+        first = builder.build(source, terms, rich_meta=meta)
+        second = builder.build(source, dict(reversed(list(terms.items()))), rich_meta=meta)
+        self.assertEqual(first, second)
+        user = first[1]
+        self.assertLess(user.index("Whiterun ->"), user.index("Riften ->"))
+        self.assertLess(user.index("Riften ->"), user.index("Solitude ->"))
+
+    def test_reference_order_and_budget_selection_keep_retrieval_ranking(self):
+        decisions = {
+            term: GlossaryDecision("reference", "semantic", "参考译名", {})
+            for term in ("Zulu reference", "Alpha reference")
+        }
+        builder = PromptBuilder(PromptManager(), _DummyConfig())
+        full = builder.build_glossary_context("Unrelated source", decisions=decisions)
+        self.assertLess(full.index("Zulu reference"), full.index("Alpha reference"))
+        builder = PromptBuilder(PromptManager(), _DummyConfig({
+            ("rag", "glossary_context_max_chars"): 100,
+        }))
+        trimmed = builder.build_glossary_context("Unrelated source", decisions=decisions)
+        self.assertIn("Zulu reference", trimmed)
+        self.assertNotIn("Alpha reference", trimmed)
 
     def test_single_system_prompt_keeps_shared_core_before_record_profile(self):
         builder = PromptBuilder(_DummyPromptManager(), _DummyConfig())

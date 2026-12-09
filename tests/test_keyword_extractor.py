@@ -129,6 +129,33 @@ class KeywordExtractorPromptStructureTests(unittest.TestCase):
             messages,
         )
 
+    def test_keyword_template_keeps_all_source_occurrences_in_user_suffix(self):
+        for template in (
+            "Extract terms.\n\nInput: {text}\n\nRepeat: {text}",
+            "Extract terms.\nInput: {text}\nText: {text}",
+            "Extract terms.\n\nInput: {text}\n\nReturn JSON only.",
+        ):
+            extractor = self._make_extractor(template)
+            built = [extractor._build_keyword_messages(text) for text in ("Whiterun", "Riften")]
+            with self.subTest(template=template):
+                self.assertEqual(built[0][1], built[1][1])
+                self.assertEqual("Extract terms.", built[0][1])
+                for text, (_, system, user, messages) in zip(("Whiterun", "Riften"), built):
+                    self.assertNotIn("{text}", system + user)
+                    self.assertNotIn(text, system)
+                    self.assertEqual(user.count(text), template.count("{text}"))
+                    self.assertEqual(messages[0], {"role": "system", "content": system})
+                    self.assertEqual(messages[1], {"role": "user", "content": user})
+                if "Return JSON only." in template:
+                    self.assertTrue(built[0][2].endswith("Return JSON only."))
+
+    def test_unseparated_keyword_template_preserves_user_only_fallback(self):
+        extractor = self._make_extractor("Extract {text} then check {text}.")
+        prompt, system, user, messages = extractor._build_keyword_messages("Whiterun")
+        self.assertEqual("", system)
+        self.assertEqual(prompt, user)
+        self.assertEqual(messages, [{"role": "user", "content": "Extract Whiterun then check Whiterun."}])
+
     def test_default_keyword_prompt_uses_entity_evidence_without_fixed_examples(self):
         extractor = KeywordExtractor(
             llm_client=_DummyLLMClient(),
