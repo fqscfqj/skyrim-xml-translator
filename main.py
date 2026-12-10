@@ -7,9 +7,6 @@ import tempfile
 import time
 import faulthandler
 from typing import Optional, TextIO
-from PyQt6.QtWidgets import QApplication, QMessageBox
-from PyQt6.QtGui import QPalette, QColor
-from src.gui_main import MainWindow
 from src.logging_helper import emit as log_emit, _redact_sensitive_text
 from src.config.manager import ConfigManager
 
@@ -31,8 +28,10 @@ def _should_emit_thread_log(message: str, interval: float = 5.0) -> bool:
     return True
 
 
-def _build_dark_palette() -> QPalette:
+def _build_dark_palette():
     """Construct a polished Fusion dark palette."""
+    from PyQt6.QtGui import QPalette, QColor
+
     pal = QPalette()
     bg       = QColor("#1e2228")
     mid_bg   = QColor("#252b35")
@@ -171,6 +170,16 @@ def _install_faulthandler(config_manager: Optional[ConfigManager]) -> None:
 
 
 def main():
+    if "--serve" in sys.argv[1:]:
+        from src.translation_server import main as serve_main
+
+        args = sys.argv[1:].copy()
+        args.remove("--serve")
+        sys.exit(serve_main(args))
+
+    from PyQt6.QtWidgets import QApplication, QMessageBox
+    from src.gui_main import MainWindow
+
     try:
         cfg = ConfigManager()
     except Exception:
