@@ -1,0 +1,410 @@
+{
+  "started_at": "2026-12-09T11:36:21.679383+00:00",
+  "config_changed_on_disk": false,
+  "cases": [
+    {
+      "mode": "baseline",
+      "input_label": "B",
+      "requests": [
+        {
+          "body_sha256": "02b51c72af5466fbb9428aad76bb3b331ef8235c20cd60a413508c8c79051ea1",
+          "messages_sha256": "ab915427aded75f5d53858dcc56d18a8f58e3d830f2791a0c5cd35ee81dccb09",
+          "system_sha256": "aab68e64a57ff1e7778d6a31b150a6a8b3126caa9022f1c7a21d6469bc47de31",
+          "parameter_names": [
+            "model",
+            "response_format",
+            "stream"
+          ],
+          "prompt_cache_key": null
+        }
+      ],
+      "responses": [
+        {
+          "status": 200,
+          "usage": {
+            "prompt_tokens": 1475,
+            "completion_tokens": 1611,
+            "total_tokens": 3086,
+            "prompt_tokens_details": {
+              "cached_tokens": 1396
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 1590
+            },
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0,
+              "allowance": 0,
+              "tokens": {
+                "input": 79,
+                "output": 1611,
+                "reasoning": 1590,
+                "cache_read": 1396,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          },
+          "model": "muse-ember-1.1-free"
+        }
+      ],
+      "output_chars": 28,
+      "elapsed_seconds": 3.69
+    },
+    {
+      "mode": "baseline",
+      "input_label": "C",
+      "requests": [
+        {
+          "body_sha256": "6d680af205fc1d980223e13e3f5e66cd1f67204652adc129f366b8a3d272cbe5",
+          "messages_sha256": "b6cbd14a92d7d11187d071c4761292980f5e2561db51e3f7aa8f399dc2418048",
+          "system_sha256": "aab68e64a57ff1e7778d6a31b150a6a8b3126caa9022f1c7a21d6469bc47de31",
+          "parameter_names": [
+            "model",
+            "response_format",
+            "stream"
+          ],
+          "prompt_cache_key": null
+        }
+      ],
+      "responses": [
+        {
+          "status": 200,
+          "usage": {
+            "prompt_tokens": 1475,
+            "completion_tokens": 296,
+            "total_tokens": 1771,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 277
+            },
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0,
+              "allowance": 0,
+              "tokens": {
+                "input": 1475,
+                "output": 296,
+                "reasoning": 277,
+                "cache_read": 0,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          },
+          "model": "muse-ember-1.1-free"
+        }
+      ],
+      "output_chars": 27,
+      "elapsed_seconds": 1.76
+    },
+    {
+      "mode": "baseline",
+      "input_label": "B",
+      "requests": [
+        {
+          "body_sha256": "02b51c72af5466fbb9428aad76bb3b331ef8235c20cd60a413508c8c79051ea1",
+          "messages_sha256": "ab915427aded75f5d53858dcc56d18a8f58e3d830f2791a0c5cd35ee81dccb09",
+          "system_sha256": "aab68e64a57ff1e7778d6a31b150a6a8b3126caa9022f1c7a21d6469bc47de31",
+          "parameter_names": [
+            "model",
+            "response_format",
+            "stream"
+          ],
+          "prompt_cache_key": null
+        }
+      ],
+      "responses": [
+        {
+          "status": 200,
+          "usage": {
+            "prompt_tokens": 1475,
+            "completion_tokens": 1590,
+            "total_tokens": 3065,
+            "prompt_tokens_details": {
+              "cached_tokens": 1396
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 1570
+            },
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0,
+              "allowance": 0,
+              "tokens": {
+                "input": 79,
+                "output": 1590,
+                "reasoning": 1570,
+                "cache_read": 1396,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          },
+          "model": "muse-ember-1.1-free"
+        }
+      ],
+      "output_chars": 28,
+      "elapsed_seconds": 3.44
+    },
+    {
+      "mode": "baseline",
+      "input_label": "A",
+      "requests": [
+        {
+          "body_sha256": "ce78a0c67a84a149d150c40010ff09671cec9f29e213bca3851f6b1d8bec0d3e",
+          "messages_sha256": "a8ab0a26dad437303736ddfdd1d232b7fcb003d798b53996c60c58f419d38620",
+          "system_sha256": "aab68e64a57ff1e7778d6a31b150a6a8b3126caa9022f1c7a21d6469bc47de31",
+          "parameter_names": [
+            "model",
+            "response_format",
+            "stream"
+          ],
+          "prompt_cache_key": null
+        }
+      ],
+      "responses": [
+        {
+          "status": 200,
+          "usage": {
+            "prompt_tokens": 1475,
+            "completion_tokens": 447,
+            "total_tokens": 1922,
+            "prompt_tokens_details": {
+              "cached_tokens": 1396
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 426
+            },
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0,
+              "allowance": 0,
+              "tokens": {
+                "input": 79,
+                "output": 447,
+                "reasoning": 426,
+                "cache_read": 1396,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          },
+          "model": "muse-ember-1.1-free"
+        }
+      ],
+      "output_chars": 26,
+      "elapsed_seconds": 2.18
+    },
+    {
+      "mode": "stable_key",
+      "input_label": "D",
+      "requests": [
+        {
+          "body_sha256": "f787a200c234bc9a1b1de20e37eca10299a323e9759ed522ed8fbb9241804601",
+          "messages_sha256": "ba0942d2fe9de959cf04a3f94348c5da002cd8ee28aedff015d45e7e8fc4f740",
+          "system_sha256": "aab68e64a57ff1e7778d6a31b150a6a8b3126caa9022f1c7a21d6469bc47de31",
+          "parameter_names": [
+            "model",
+            "prompt_cache_key",
+            "response_format",
+            "stream"
+          ],
+          "prompt_cache_key": "skyrim-xml-translate-aab68e64a57ff1e7778d6a31"
+        }
+      ],
+      "responses": [
+        {
+          "status": 200,
+          "usage": {
+            "prompt_tokens": 1475,
+            "completion_tokens": 1710,
+            "total_tokens": 3185,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 1690
+            },
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0,
+              "allowance": 0,
+              "tokens": {
+                "input": 1475,
+                "output": 1710,
+                "reasoning": 1690,
+                "cache_read": 0,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          },
+          "model": "muse-ember-1.1-free"
+        }
+      ],
+      "output_chars": 29,
+      "elapsed_seconds": 4.6
+    },
+    {
+      "mode": "stable_key",
+      "input_label": "E",
+      "requests": [
+        {
+          "body_sha256": "02f8b8c89250da504a531aa47f97a5c167ffb65308291f2c5048ab2b7c78481f",
+          "messages_sha256": "3ca5b32135fd216d1b180df6ea3731b0539ed80c750059a59b0647cc46ebe186",
+          "system_sha256": "aab68e64a57ff1e7778d6a31b150a6a8b3126caa9022f1c7a21d6469bc47de31",
+          "parameter_names": [
+            "model",
+            "prompt_cache_key",
+            "response_format",
+            "stream"
+          ],
+          "prompt_cache_key": "skyrim-xml-translate-aab68e64a57ff1e7778d6a31"
+        }
+      ],
+      "responses": [
+        {
+          "status": 200,
+          "usage": {
+            "prompt_tokens": 1475,
+            "completion_tokens": 1587,
+            "total_tokens": 3062,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 1565
+            },
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0,
+              "allowance": 0,
+              "tokens": {
+                "input": 1475,
+                "output": 1587,
+                "reasoning": 1565,
+                "cache_read": 0,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          },
+          "model": "muse-ember-1.1-free"
+        }
+      ],
+      "output_chars": 28,
+      "elapsed_seconds": 3.53
+    },
+    {
+      "mode": "stable_key",
+      "input_label": "D",
+      "requests": [
+        {
+          "body_sha256": "f787a200c234bc9a1b1de20e37eca10299a323e9759ed522ed8fbb9241804601",
+          "messages_sha256": "ba0942d2fe9de959cf04a3f94348c5da002cd8ee28aedff015d45e7e8fc4f740",
+          "system_sha256": "aab68e64a57ff1e7778d6a31b150a6a8b3126caa9022f1c7a21d6469bc47de31",
+          "parameter_names": [
+            "model",
+            "prompt_cache_key",
+            "response_format",
+            "stream"
+          ],
+          "prompt_cache_key": "skyrim-xml-translate-aab68e64a57ff1e7778d6a31"
+        }
+      ],
+      "responses": [
+        {
+          "status": 200,
+          "usage": {
+            "prompt_tokens": 1475,
+            "completion_tokens": 1805,
+            "total_tokens": 3280,
+            "prompt_tokens_details": {
+              "cached_tokens": 1396
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 1786
+            },
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0,
+              "allowance": 0,
+              "tokens": {
+                "input": 79,
+                "output": 1805,
+                "reasoning": 1786,
+                "cache_read": 1396,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          },
+          "model": "muse-ember-1.1-free"
+        }
+      ],
+      "output_chars": 28,
+      "elapsed_seconds": 3.92
+    },
+    {
+      "mode": "stable_key",
+      "input_label": "F",
+      "requests": [
+        {
+          "body_sha256": "9fca287efa4ffdcd1086a93ec9947c005f5f734030e70eb77630f48fcdb530f2",
+          "messages_sha256": "5f51addcc662876d414f5e557b8ac4de87845860fbe429b671d70acd816b6912",
+          "system_sha256": "aab68e64a57ff1e7778d6a31b150a6a8b3126caa9022f1c7a21d6469bc47de31",
+          "parameter_names": [
+            "model",
+            "prompt_cache_key",
+            "response_format",
+            "stream"
+          ],
+          "prompt_cache_key": "skyrim-xml-translate-aab68e64a57ff1e7778d6a31"
+        }
+      ],
+      "responses": [
+        {
+          "status": 200,
+          "usage": {
+            "prompt_tokens": 1475,
+            "completion_tokens": 1598,
+            "total_tokens": 3073,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 1578
+            },
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0,
+              "allowance": 0,
+              "tokens": {
+                "input": 1475,
+                "output": 1598,
+                "reasoning": 1578,
+                "cache_read": 0,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          },
+          "model": "muse-ember-1.1-free"
+        }
+      ],
+      "output_chars": 28,
+      "elapsed_seconds": 10.41
+    }
+  ]
+}

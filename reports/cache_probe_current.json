@@ -1,0 +1,470 @@
+{
+  "started_at": "2026-12-09T11:35:16.892185+00:00",
+  "config_changed": false,
+  "cases": [
+    {
+      "operation": "translate",
+      "sequence": 1,
+      "input_label": "A",
+      "system_sha256": "aab68e64a57ff1e7778d6a31b150a6a8b3126caa9022f1c7a21d6469bc47de31",
+      "system_chars": 1872,
+      "messages_sha256": "a8ab0a26dad437303736ddfdd1d232b7fcb003d798b53996c60c58f419d38620",
+      "wire_requests": [
+        {
+          "body_sha256": "ce78a0c67a84a149d150c40010ff09671cec9f29e213bca3851f6b1d8bec0d3e",
+          "messages_sha256": "a8ab0a26dad437303736ddfdd1d232b7fcb003d798b53996c60c58f419d38620",
+          "parameter_names": [
+            "model",
+            "response_format",
+            "stream"
+          ],
+          "model": "muse-ember-1.1-free"
+        }
+      ],
+      "wire_responses": [
+        {
+          "status": 200,
+          "model": "muse-ember-1.1-free",
+          "usage": {
+            "prompt_tokens": 1475,
+            "completion_tokens": 412,
+            "total_tokens": 1887,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 391
+            },
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0,
+              "allowance": 0,
+              "tokens": {
+                "input": 1475,
+                "output": 412,
+                "reasoning": 391,
+                "cache_read": 0,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          },
+          "system_fingerprint": null,
+          "finish_reasons": [
+            "stop"
+          ]
+        }
+      ],
+      "output_chars": 27,
+      "output_sha256": "cafde24b2227db8b8733f6adccd2f15207122571a416d5286a72fb34949c0ceb",
+      "elapsed_seconds": 1.75
+    },
+    {
+      "operation": "translate",
+      "sequence": 2,
+      "input_label": "A",
+      "system_sha256": "aab68e64a57ff1e7778d6a31b150a6a8b3126caa9022f1c7a21d6469bc47de31",
+      "system_chars": 1872,
+      "messages_sha256": "a8ab0a26dad437303736ddfdd1d232b7fcb003d798b53996c60c58f419d38620",
+      "wire_requests": [
+        {
+          "body_sha256": "ce78a0c67a84a149d150c40010ff09671cec9f29e213bca3851f6b1d8bec0d3e",
+          "messages_sha256": "a8ab0a26dad437303736ddfdd1d232b7fcb003d798b53996c60c58f419d38620",
+          "parameter_names": [
+            "model",
+            "response_format",
+            "stream"
+          ],
+          "model": "muse-ember-1.1-free"
+        }
+      ],
+      "wire_responses": [
+        {
+          "status": 200,
+          "model": "muse-ember-1.1-free",
+          "usage": {
+            "prompt_tokens": 1475,
+            "completion_tokens": 1544,
+            "total_tokens": 3019,
+            "prompt_tokens_details": {
+              "cached_tokens": 1396
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 1523
+            },
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0,
+              "allowance": 0,
+              "tokens": {
+                "input": 79,
+                "output": 1544,
+                "reasoning": 1523,
+                "cache_read": 1396,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          },
+          "system_fingerprint": null,
+          "finish_reasons": [
+            "stop"
+          ]
+        }
+      ],
+      "output_chars": 27,
+      "output_sha256": "0f4649fb2c29843372f5c4b1022f145770493d1bd337d12f25e06bbffd35de49",
+      "elapsed_seconds": 3.71
+    },
+    {
+      "operation": "translate",
+      "sequence": 3,
+      "input_label": "B",
+      "system_sha256": "aab68e64a57ff1e7778d6a31b150a6a8b3126caa9022f1c7a21d6469bc47de31",
+      "system_chars": 1872,
+      "messages_sha256": "ab915427aded75f5d53858dcc56d18a8f58e3d830f2791a0c5cd35ee81dccb09",
+      "wire_requests": [
+        {
+          "body_sha256": "02b51c72af5466fbb9428aad76bb3b331ef8235c20cd60a413508c8c79051ea1",
+          "messages_sha256": "ab915427aded75f5d53858dcc56d18a8f58e3d830f2791a0c5cd35ee81dccb09",
+          "parameter_names": [
+            "model",
+            "response_format",
+            "stream"
+          ],
+          "model": "muse-ember-1.1-free"
+        }
+      ],
+      "wire_responses": [
+        {
+          "status": 200,
+          "model": "muse-ember-1.1-free",
+          "usage": {
+            "prompt_tokens": 1475,
+            "completion_tokens": 1714,
+            "total_tokens": 3189,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 1693
+            },
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0,
+              "allowance": 0,
+              "tokens": {
+                "input": 1475,
+                "output": 1714,
+                "reasoning": 1693,
+                "cache_read": 0,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          },
+          "system_fingerprint": null,
+          "finish_reasons": [
+            "stop"
+          ]
+        }
+      ],
+      "output_chars": 27,
+      "output_sha256": "ff374692129a56411ce94c64e10cfa7891cb2c6c7a43c2a28a384deca111c0c5",
+      "elapsed_seconds": 3.68
+    },
+    {
+      "operation": "translate",
+      "sequence": 4,
+      "input_label": "A",
+      "system_sha256": "aab68e64a57ff1e7778d6a31b150a6a8b3126caa9022f1c7a21d6469bc47de31",
+      "system_chars": 1872,
+      "messages_sha256": "a8ab0a26dad437303736ddfdd1d232b7fcb003d798b53996c60c58f419d38620",
+      "wire_requests": [
+        {
+          "body_sha256": "ce78a0c67a84a149d150c40010ff09671cec9f29e213bca3851f6b1d8bec0d3e",
+          "messages_sha256": "a8ab0a26dad437303736ddfdd1d232b7fcb003d798b53996c60c58f419d38620",
+          "parameter_names": [
+            "model",
+            "response_format",
+            "stream"
+          ],
+          "model": "muse-ember-1.1-free"
+        }
+      ],
+      "wire_responses": [
+        {
+          "status": 200,
+          "model": "muse-ember-1.1-free",
+          "usage": {
+            "prompt_tokens": 1475,
+            "completion_tokens": 1639,
+            "total_tokens": 3114,
+            "prompt_tokens_details": {
+              "cached_tokens": 1396
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 1619
+            },
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0,
+              "allowance": 0,
+              "tokens": {
+                "input": 79,
+                "output": 1639,
+                "reasoning": 1619,
+                "cache_read": 1396,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          },
+          "system_fingerprint": null,
+          "finish_reasons": [
+            "stop"
+          ]
+        }
+      ],
+      "output_chars": 28,
+      "output_sha256": "8708b36e94f5443fd937dd6c0f309fc846d6013c203450f4b5391cf0154448a5",
+      "elapsed_seconds": 6.33
+    },
+    {
+      "operation": "keyword_extract",
+      "sequence": 1,
+      "input_label": "A",
+      "system_sha256": "2caf1edbc3c034e0621d1249e064786a34812b4f9cb836ead4cc9a49075f68dd",
+      "system_chars": 360,
+      "messages_sha256": "0e87f979a76438e1fecadde96767e32dfb933f4f884bf7ebf0a80d423d6c08e5",
+      "wire_requests": [
+        {
+          "body_sha256": "07a01511594aa1635ea90eab91933679007182443df79ee8933a688a61b8c66a",
+          "messages_sha256": "0e87f979a76438e1fecadde96767e32dfb933f4f884bf7ebf0a80d423d6c08e5",
+          "parameter_names": [
+            "model",
+            "reasoning_effort",
+            "stream"
+          ],
+          "model": "deepseek-v4.1-flash"
+        }
+      ],
+      "wire_responses": [
+        {
+          "status": 200,
+          "model": "deepseek-v4.1-flash",
+          "usage": {
+            "prompt_tokens": 280,
+            "completion_tokens": 175,
+            "total_tokens": 455,
+            "prompt_tokens_details": {
+              "cached_tokens": 256
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 172
+            },
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0.00010937,
+              "allowance": 6.562e-05,
+              "tokens": {
+                "input": 24,
+                "output": 175,
+                "reasoning": 172,
+                "cache_read": 256,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          },
+          "system_fingerprint": null,
+          "finish_reasons": [
+            "stop"
+          ]
+        }
+      ],
+      "output_chars": 2,
+      "output_sha256": "b3283bf184bb082f364b8537776bc6b15fce2ff9f9acb3fb11ae87da394bfd4b",
+      "elapsed_seconds": 3.6
+    },
+    {
+      "operation": "keyword_extract",
+      "sequence": 2,
+      "input_label": "A",
+      "system_sha256": "2caf1edbc3c034e0621d1249e064786a34812b4f9cb836ead4cc9a49075f68dd",
+      "system_chars": 360,
+      "messages_sha256": "0e87f979a76438e1fecadde96767e32dfb933f4f884bf7ebf0a80d423d6c08e5",
+      "wire_requests": [
+        {
+          "body_sha256": "07a01511594aa1635ea90eab91933679007182443df79ee8933a688a61b8c66a",
+          "messages_sha256": "0e87f979a76438e1fecadde96767e32dfb933f4f884bf7ebf0a80d423d6c08e5",
+          "parameter_names": [
+            "model",
+            "reasoning_effort",
+            "stream"
+          ],
+          "model": "deepseek-v4.1-flash"
+        }
+      ],
+      "wire_responses": [
+        {
+          "status": 200,
+          "model": "deepseek-v4.1-flash",
+          "usage": {
+            "prompt_tokens": 280,
+            "completion_tokens": 93,
+            "total_tokens": 373,
+            "prompt_tokens_details": {
+              "cached_tokens": 256
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 90
+            },
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 6.017e-05,
+              "allowance": 3.61e-05,
+              "tokens": {
+                "input": 24,
+                "output": 93,
+                "reasoning": 90,
+                "cache_read": 256,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          },
+          "system_fingerprint": null,
+          "finish_reasons": [
+            "stop"
+          ]
+        }
+      ],
+      "output_chars": 2,
+      "output_sha256": "b3283bf184bb082f364b8537776bc6b15fce2ff9f9acb3fb11ae87da394bfd4b",
+      "elapsed_seconds": 2.37
+    },
+    {
+      "operation": "keyword_extract",
+      "sequence": 3,
+      "input_label": "B",
+      "system_sha256": "2caf1edbc3c034e0621d1249e064786a34812b4f9cb836ead4cc9a49075f68dd",
+      "system_chars": 360,
+      "messages_sha256": "4615bdef93c48353ffdcf7e3aaa70cf201174fb0d6f097e30dd588c3929961b1",
+      "wire_requests": [
+        {
+          "body_sha256": "d2d266f4496a48ffabebe8c36f4334700eb2fa2cc39b4fe46d29de7c8a269641",
+          "messages_sha256": "4615bdef93c48353ffdcf7e3aaa70cf201174fb0d6f097e30dd588c3929961b1",
+          "parameter_names": [
+            "model",
+            "reasoning_effort",
+            "stream"
+          ],
+          "model": "deepseek-v4.1-flash"
+        }
+      ],
+      "wire_responses": [
+        {
+          "status": 200,
+          "model": "deepseek-v4.1-flash",
+          "usage": {
+            "prompt_tokens": 280,
+            "completion_tokens": 139,
+            "total_tokens": 419,
+            "prompt_tokens_details": {
+              "cached_tokens": 256
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 136
+            },
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 8.777e-05,
+              "allowance": 5.266e-05,
+              "tokens": {
+                "input": 24,
+                "output": 139,
+                "reasoning": 136,
+                "cache_read": 256,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          },
+          "system_fingerprint": null,
+          "finish_reasons": [
+            "stop"
+          ]
+        }
+      ],
+      "output_chars": 2,
+      "output_sha256": "b3283bf184bb082f364b8537776bc6b15fce2ff9f9acb3fb11ae87da394bfd4b",
+      "elapsed_seconds": 3.17
+    },
+    {
+      "operation": "keyword_extract",
+      "sequence": 4,
+      "input_label": "A",
+      "system_sha256": "2caf1edbc3c034e0621d1249e064786a34812b4f9cb836ead4cc9a49075f68dd",
+      "system_chars": 360,
+      "messages_sha256": "0e87f979a76438e1fecadde96767e32dfb933f4f884bf7ebf0a80d423d6c08e5",
+      "wire_requests": [
+        {
+          "body_sha256": "07a01511594aa1635ea90eab91933679007182443df79ee8933a688a61b8c66a",
+          "messages_sha256": "0e87f979a76438e1fecadde96767e32dfb933f4f884bf7ebf0a80d423d6c08e5",
+          "parameter_names": [
+            "model",
+            "reasoning_effort",
+            "stream"
+          ],
+          "model": "deepseek-v4.1-flash"
+        }
+      ],
+      "wire_responses": [
+        {
+          "status": 200,
+          "model": "deepseek-v4.1-flash",
+          "usage": {
+            "prompt_tokens": 280,
+            "completion_tokens": 111,
+            "total_tokens": 391,
+            "prompt_tokens_details": {
+              "cached_tokens": 256
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 108
+            },
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 7.097e-05,
+              "allowance": 4.258e-05,
+              "tokens": {
+                "input": 24,
+                "output": 111,
+                "reasoning": 108,
+                "cache_read": 256,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          },
+          "system_fingerprint": null,
+          "finish_reasons": [
+            "stop"
+          ]
+        }
+      ],
+      "output_chars": 2,
+      "output_sha256": "b3283bf184bb082f364b8537776bc6b15fce2ff9f9acb3fb11ae87da394bfd4b",
+      "elapsed_seconds": 2.78
+    }
+  ]
+}

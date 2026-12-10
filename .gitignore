@@ -34,6 +34,8 @@ Thumbs.db
 # Test files
 test_performance.py
 .pytest_cache/
+.pytest-tmp/
+pytest-of-*/
 
 # Claude Code temporary files
 tmpclaude-*
