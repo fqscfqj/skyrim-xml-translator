@@ -1,6 +1,7 @@
 import unittest
 import tempfile
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 from src.gui_main import (
     GlossaryWorker,
@@ -29,6 +30,23 @@ class _GlossaryRAGEngine:
 
 
 class TaskCompletionSoundStateTests(unittest.TestCase):
+    def test_native_audio_library_is_loaded_only_when_an_mci_command_is_sent(self):
+        import ctypes
+        import src.gui_main as gui
+
+        winmm = Mock()
+        winmm.mciSendStringW.return_value = 0
+        with (
+            patch.object(gui, "_WINMM", None),
+            patch.object(ctypes, "windll", Mock(winmm=winmm), create=True),
+        ):
+            self.assertEqual(0, gui.MainWindow._mci_send("open test"))
+            self.assertIs(winmm, gui._WINMM)
+            self.assertEqual(0, gui.MainWindow._mci_send("close test"))
+        self.assertEqual([("open test", None, 0, None), ("close test", None, 0, None)],
+                         [call.args for call in winmm.mciSendStringW.call_args_list])
+        self.assertEqual(ctypes.c_uint, winmm.mciSendStringW.restype)
+
     def test_failed_rows_map_to_failure_state(self):
         self.assertEqual(
             TASK_COMPLETION_STATE_FAILURE,

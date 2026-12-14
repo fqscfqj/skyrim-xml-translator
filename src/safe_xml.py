@@ -25,6 +25,8 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Any, BinaryIO, Callable, Optional
 
+from src.file_formats import MAX_XML_BYTES
+
 try:
     from lxml import etree  # type: ignore
     LXML_AVAILABLE = True
@@ -41,7 +43,6 @@ class StaleNodeError(RuntimeError):
     """Raised when an element no longer belongs to the loaded document (X-11)."""
 
 
-MAX_XML_BYTES = 50 * 1024 * 1024  # 文件读取上限，由解析器和 GUI 共用
 _MAX_XML_BYTES = MAX_XML_BYTES  # 兼容旧调用
 _PRE_SCAN_CHUNK_BYTES = 256 * 1024  # X-09 分块扫描直到文件尾，不再只读512KB窗口
 _PRE_SCAN_CARRY_CHARS = 32  # 跨块余量：足以覆盖 "<!DOCTYPE"/"<![CDATA[" 等最长标记

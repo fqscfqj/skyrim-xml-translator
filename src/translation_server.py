@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import socket
 import sys
 import threading
 import time
@@ -16,6 +17,8 @@ MODEL_ID = "skyrim-translator"
 QUERY = "XTRANSLATOR_BRIDGE_V1 %lang_source% %lang_dest%"
 MAX_BODY_BYTES = 256 * 1024
 MAX_TEXT_CHARS = 32000
+ERROR_DRAIN_TIMEOUT = 0.5
+ERROR_DRAIN_MAX_BYTES = MAX_BODY_BYTES
 
 
 class BridgeError(Exception):
@@ -113,6 +116,29 @@ class TranslationRequestHandler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         pass
 
+    def finish(self):
+        try:
+            if getattr(self, "_drain_on_finish", False):
+                # Half-close after flushing to keep unread bodies from resetting TCP on Windows.
+                self.wfile.flush()
+                self.connection.shutdown(socket.SHUT_WR)
+                deadline = time.monotonic() + ERROR_DRAIN_TIMEOUT
+                remaining = ERROR_DRAIN_MAX_BYTES
+                while remaining > 0:
+                    timeout = deadline - time.monotonic()
+                    if timeout <= 0:
+                        break
+                    self.connection.settimeout(timeout)
+                    # Reader read-ahead has already left the kernel; drain only the socket.
+                    data = self.connection.recv(min(8192, remaining))
+                    if not data:
+                        break
+                    remaining -= len(data)
+        except OSError:
+            pass
+        finally:
+            super().finish()
+
     def _json(self, status, body):
         raw = json.dumps(body, ensure_ascii=False).encode("utf-8")
         self.close_connection = True
@@ -124,6 +150,7 @@ class TranslationRequestHandler(BaseHTTPRequestHandler):
             self.send_header("Connection", "close")
             self.end_headers()
             self.wfile.write(raw)
+            self._drain_on_finish = status >= 400
         except OSError:
             pass
 

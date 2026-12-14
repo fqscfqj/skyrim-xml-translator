@@ -2,31 +2,18 @@ import sys
 import os
 import time
 import threading
-import datetime
 import json
 import re
-import ctypes
 from typing import Mapping, Optional, cast
 import csv
 from collections import deque
-from concurrent.futures import ThreadPoolExecutor
-from urllib.parse import urlparse
 
 try:
     import winsound
 except ImportError:
     winsound = None
 
-try:
-    _WINMM = ctypes.windll.winmm
-    try:
-        _WINMM.mciSendStringW.argtypes = [
-            ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint, ctypes.c_void_p]
-        _WINMM.mciSendStringW.restype = ctypes.c_uint
-    except Exception:
-        pass
-except Exception:
-    _WINMM = None
+_WINMM = None
 
 
 def resource_path(*parts: str) -> str:
@@ -57,36 +44,46 @@ from PyQt6.QtGui import (
     QColor, QSyntaxHighlighter, QTextCharFormat, QFont, QPainter, QPainterPath, QPalette,
 )
 
-from src.config.manager import ConfigManager
-from src.config.schema import RAGConfig
-from src.llm.client import LLMClient
 from src.llm.reasoning import (
     parameters_for_reasoning_mode,
     reasoning_mode_from_parameters,
 )
-from src.rag.engine import RAGEngine
-from src.safe_xml import parse_xml_file, MAX_XML_BYTES
-from src.esp_xml_processor import ESPXMLProcessor
-from src.xml_processor import XMLProcessor
-from src.mcm_processor import MCMProcessor
-from src.translation.text_analyzer import TextAnalyzer
-from src.translation.prompt_builder import PromptBuilder
-from src.translation.translator import Translator
-from src.cache.lru_cache import LRUCache
 from src.file_formats import (
     FILE_TYPE_ESP_XML,
     FILE_TYPE_MCM,
     FILE_TYPE_RAW_PLUGIN,
     FILE_TYPE_UNSUPPORTED,
     FILE_TYPE_XML,
+    MAX_XML_BYTES,
     describe_extension,
     detect_translation_file_type,
     detect_translation_file_type_from_extension,
 )
-from src.logging_helper import emit as log_emit
 from src.i18n import i18n
-from src.xml_content import node_has_child_elements
-from src.gui_table import TranslationTableView
+
+
+def parse_xml_file(file_path: str):
+    from src.safe_xml import parse_xml_file as parse
+
+    return parse(file_path)
+
+
+def log_emit(*args, **kwargs):
+    from src.logging_helper import emit
+
+    globals()["log_emit"] = emit
+    return emit(*args, **kwargs)
+
+
+def __getattr__(name: str):
+    if name == "ConfigManager":
+        from src.config.manager import ConfigManager as value
+    elif name == "LLMClient":
+        from src.llm.client import LLMClient as value
+    else:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    globals()[name] = value
+    return value
 
 
 TASK_COMPLETION_STATE_SUCCESS = "success"
@@ -300,7 +297,7 @@ class GlossaryWorker(QThread):
     log = pyqtSignal(str)
     finished = pyqtSignal()
 
-    def __init__(self, rag_engine: RAGEngine, mode: str, data: Optional[str] = None, num_threads: int = 1,
+    def __init__(self, rag_engine: "RAGEngine", mode: str, data: Optional[str] = None, num_threads: int = 1,
                  confirm_deletes: bool = False, dry_run: bool = False, parsed=None):
         super().__init__()
         self.rag_engine = rag_engine
@@ -680,6 +677,8 @@ class Worker(QThread):
 
     @staticmethod
     def _translation_context_signature(source: str, context_hint) -> tuple:
+        from src.translation.prompt_builder import PromptBuilder
+
         # Keep worker reuse aligned with the context actually rendered by the
         # prompt builder. In particular, an explicitly supplied previous source
         # or a record identifier can change the meaning of identical text.
@@ -1010,6 +1009,8 @@ class Worker(QThread):
             
             from concurrent.futures import wait, FIRST_COMPLETED
             
+            from concurrent.futures import ThreadPoolExecutor
+
             executor = ThreadPoolExecutor(max_workers=max_concurrent)
             try:
                 # Use a set to keep track of active futures
@@ -1344,10 +1345,16 @@ class XmlLoadWorker(QThread):
             if self._stop_event.is_set():
                 return
             if file_type == FILE_TYPE_MCM:
+                from src.mcm_processor import MCMProcessor
+
                 proc = MCMProcessor()
             elif file_type == FILE_TYPE_ESP_XML:
+                from src.esp_xml_processor import ESPXMLProcessor
+
                 proc = ESPXMLProcessor()
             else:
+                from src.xml_processor import XMLProcessor
+
                 proc = XMLProcessor()
             loaded_ok = (
                 proc.load_file(self.file_path) if tree is None
@@ -2877,6 +2884,16 @@ class MainWindow(QMainWindow):
     COLOR_MODE_DARK = "dark"
 
     def __init__(self):
+        from src.cache.lru_cache import LRUCache
+        from src.esp_xml_processor import ESPXMLProcessor
+        from src.mcm_processor import MCMProcessor
+        from src.translation.text_analyzer import TextAnalyzer
+        from src.translation.translator import Translator
+        from src.xml_processor import XMLProcessor
+
+        # Resolve lazy exports through the module so injected factories remain effective.
+        ConfigManager = getattr(sys.modules[__name__], "ConfigManager")
+        LLMClient = getattr(sys.modules[__name__], "LLMClient")
         super().__init__()
         self.config_manager = ConfigManager()
         preferred_lang = self.config_manager.get("general", "language", "auto")
@@ -3282,8 +3299,17 @@ class MainWindow(QMainWindow):
 
     @staticmethod
     def _mci_send(command: str) -> int:
+        global _WINMM
         if _WINMM is None:
-            return -1
+            try:
+                import ctypes
+
+                _WINMM = ctypes.windll.winmm
+                _WINMM.mciSendStringW.argtypes = [
+                    ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint, ctypes.c_void_p]
+                _WINMM.mciSendStringW.restype = ctypes.c_uint
+            except (AttributeError, OSError):
+                return -1
         return int(_WINMM.mciSendStringW(command, None, 0, None))
 
     def _stop_task_completion_audio(self) -> None:
@@ -3307,9 +3333,6 @@ class MainWindow(QMainWindow):
                 return True
         except Exception:
             pass
-
-        if _WINMM is None:
-            return False
 
         self._stop_task_completion_audio()
         open_commands = [
@@ -4180,6 +4203,8 @@ class MainWindow(QMainWindow):
         self._set_rag_dependent_controls_enabled(False)
         self._show_status_hint(i18n.t("msg_rag_index_initializing"))
     def create_translate_tab(self):
+        from src.gui_table import TranslationTableView
+
         widget = QWidget()
         layout = QVBoxLayout()
 
@@ -5344,6 +5369,8 @@ class MainWindow(QMainWindow):
         self.rag_keyword_max_queries = NoWheelSpinBox()
         self.rag_keyword_max_queries.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.UpDownArrows)
         self.rag_keyword_max_queries.setRange(1, 512)
+        from src.config.schema import RAGConfig
+
         self.rag_keyword_max_queries.setValue(self.config_manager.get("rag", "keyword_max_queries", RAGConfig.keyword_max_queries))
         self.rag_keyword_max_queries.setToolTip(i18n.t("tooltip_rag_keyword_max_queries"))
         rag_layout.addRow(i18n.t("label_rag_keyword_max_queries", "Keyword safety limit:"), self.rag_keyword_max_queries)
@@ -5727,7 +5754,9 @@ class MainWindow(QMainWindow):
         text = str(message)
         if text.startswith('['):
             return text
-        ts = datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        from datetime import datetime
+
+        ts = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
         return f"[{ts}] [INFO] {text}"
 
     def _enqueue_log_line(self, line: str) -> None:
@@ -5764,7 +5793,9 @@ class MainWindow(QMainWindow):
         if self._log_dropped_count > 0:
             dropped = self._log_dropped_count
             self._log_dropped_count = 0
-            ts = datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+            from datetime import datetime
+
+            ts = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
             lines_to_append.append(
                 f"[{ts}] [WARNING] GUI log buffer overflow: dropped {dropped} line(s)"
             )
@@ -6596,6 +6627,9 @@ class MainWindow(QMainWindow):
 
     def _resolve_row_text_kind_and_whitespace_policy(self, source_text: str, node,
                                                     entry_context=None) -> tuple[str, str]:
+        from src.translation.text_analyzer import TextAnalyzer
+        from src.xml_content import node_has_child_elements
+
         if self.current_file_type == FILE_TYPE_MCM:
             return "ui", TextAnalyzer.WHITESPACE_POLICY_STRICT
         if self.current_file_type not in {FILE_TYPE_XML, FILE_TYPE_ESP_XML}:
@@ -7161,6 +7195,8 @@ class MainWindow(QMainWindow):
         )
 
     def _is_valid_http_url(self, value: str) -> bool:
+        from urllib.parse import urlparse
+
         parsed = urlparse(value)
         return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
 
@@ -7195,6 +7231,8 @@ class MainWindow(QMainWindow):
         )
         if confirm != QMessageBox.StandardButton.Yes:
             return
+
+        from src.config.schema import RAGConfig
 
         defaults = RAGConfig()
         self.rag_keyword_max_queries.setValue(defaults.keyword_max_queries)

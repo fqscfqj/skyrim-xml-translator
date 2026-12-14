@@ -65,6 +65,55 @@ def test_import_gui_main_budget_with_openai_stubbed():
     assert elapsed_ms < 250.0, f"stubbed import took {elapsed_ms:.0f}ms"
 
 
+def test_gui_import_defers_translation_vector_and_native_audio_loading():
+    result = _run_python(
+        "import sys\n"
+        "import src.gui_main as gui\n"
+        "assert gui._WINMM is None\n"
+        "for name in ('numpy', 'src.rag.engine', 'src.translation.translator', "
+        "'src.translation.prompt_builder', 'src.cache.embedding_cache', "
+        "'src.llm.client', 'src.config.manager', 'src.gui_table', "
+        "'src.safe_xml', 'src.logging_helper'):\n"
+        "    assert name not in sys.modules, name\n"
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_domain_package_exports_remain_available_after_lazy_loading():
+    result = _run_python(
+        "import sys\n"
+        "import src.rag as rag\n"
+        "import src.translation as translation\n"
+        "import src.cache as cache\n"
+        "import src.config as config\n"
+        "assert 'src.config.manager' not in sys.modules\n"
+        "from src.config.manager import ConfigManager\n"
+        "assert config.ConfigManager is ConfigManager\n"
+        "assert 'numpy' not in sys.modules\n"
+        "assert 'src.rag.engine' not in sys.modules\n"
+        "assert 'src.translation.translator' not in sys.modules\n"
+        "from src.rag.engine import RAGEngine\n"
+        "from src.translation.translator import Translator\n"
+        "from src.cache.lru_cache import LRUCache\n"
+        "from src.cache.translation_cache import TranslationCache\n"
+        "from src.cache.embedding_cache import EmbeddingCache\n"
+        "assert rag.RAGEngine is RAGEngine\n"
+        "assert translation.Translator is Translator\n"
+        "assert cache.LRUCache is LRUCache\n"
+        "assert cache.TranslationCache is TranslationCache\n"
+        "assert cache.EmbeddingCache is EmbeddingCache\n"
+        "for package in (rag, translation, cache, config):\n"
+        "    assert set(package.__all__) <= set(dir(package))\n"
+        "    try:\n"
+        "        package.DoesNotExist\n"
+        "    except AttributeError:\n"
+        "        pass\n"
+        "    else:\n"
+        "        raise AssertionError(package.__name__)\n"
+    )
+    assert result.returncode == 0, result.stderr
+
+
 def test_llm_package_exports_are_lazy():
     import src.llm as llm
 

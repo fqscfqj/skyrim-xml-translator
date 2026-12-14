@@ -224,6 +224,122 @@ class HTTPBridgeTests(unittest.TestCase):
             self.assertEqual(code, body["error"]["code"])
         return body
 
+    @contextmanager
+    def completed_request(self):
+        """Observe worker exit only after its connection slot has been released."""
+        completed = threading.Event()
+        process_request = self.server.process_request_thread
+
+        def tracked_request(*args):
+            try:
+                process_request(*args)
+            finally:
+                completed.set()
+
+        with patch.object(self.server, "process_request_thread", side_effect=tracked_request):
+            yield completed
+
+    def send_headers(self, connection, headers):
+        wire = f"POST {CHAT_PATH} HTTP/1.1\r\n"
+        wire += "".join(f"{name}: {value}\r\n" for name, value in headers) + "\r\n"
+        connection.sendall(wire.encode("latin-1"))
+
+    def read_socket_error(self, connection, status, code=None):
+        response = http.client.HTTPResponse(connection)
+        try:
+            response.begin()
+            self.assert_error((response.status, dict(response.getheaders()),
+                               json.loads(response.read())), status, code)
+        finally:
+            response.close()
+        # A FIN must follow the complete JSON, while the client can still write.
+        self.assertEqual(b"", connection.recv(1))
+
+    def assert_connection_slots_released(self):
+        acquired = 0
+        try:
+            for _ in range(8):
+                self.assertTrue(self.server.connection_slots.acquire(blocking=False))
+                acquired += 1
+        finally:
+            for _ in range(acquired):
+                self.server.connection_slots.release()
+
+    def test_rejections_allow_split_and_delayed_body_after_complete_json_and_fin(self):
+        cases = [("Host", "attacker.invalid", 403, "forbidden"),
+                 ("Authorization", "Bearer wrong", 401, "unauthorized"),
+                 ("Content-Length", "+2", 400, "invalid_request"),
+                 ("Content-Length", "9" * 5000, 413, "invalid_request")]
+        for name, value, status, code in cases:
+            for initial_body in (b"", b"{"):
+                with self.subTest(header=name, value=value[:20], initial_body=initial_body):
+                    headers = [(key, val) for key, val in self.headers() if key != name]
+                    headers.append((name, value))
+                    with self.completed_request() as completed, socket.create_connection(
+                            ("127.0.0.1", self.server.server_port), timeout=5) as connection:
+                        self.send_headers(connection, headers)
+                        if initial_body:
+                            connection.sendall(initial_body)
+                        self.read_socket_error(connection, status, code)
+                        self.assertFalse(completed.is_set(), "Worker closed before delayed body")
+                        self.assertFalse(completed.wait(0.03))
+                        connection.sendall(b"{}" if not initial_body else b"}")
+                        connection.shutdown(socket.SHUT_WR)
+                        self.assertTrue(completed.wait(1), "Worker did not finish after client FIN")
+                    self.assert_connection_slots_released()
+        self.translator.translate_text.assert_not_called()
+
+    def test_idle_and_trickling_rejected_clients_release_workers_without_client_fin(self):
+        for trickle in (False, True):
+            with self.subTest(trickle=trickle), self.completed_request() as completed:
+                with socket.create_connection(("127.0.0.1", self.server.server_port), timeout=5) as connection:
+                    headers = [(key, value) for key, value in self.headers() if key != "Content-Length"]
+                    headers.append(("Content-Length", "two"))
+                    self.send_headers(connection, headers)
+                    self.read_socket_error(connection, 400)
+                    self.assertFalse(completed.is_set())
+                    if trickle:
+                        for _ in range(4):
+                            self.assertFalse(completed.wait(0.05))
+                            connection.sendall(b"x")
+                    self.assertTrue(completed.wait(bridge.ERROR_DRAIN_TIMEOUT + 1),
+                                    "Rejected client held a worker indefinitely")
+                self.assert_connection_slots_released()
+        self.translator.translate_text.assert_not_called()
+        self.assertEqual(200, http_request(self.server, "GET", "/health")[0])
+
+    def test_large_rejected_input_hits_byte_cap_without_waiting_for_timeout_or_fin(self):
+        with patch.object(bridge, "ERROR_DRAIN_TIMEOUT", 3), self.completed_request() as completed:
+            with socket.create_connection(("127.0.0.1", self.server.server_port), timeout=5) as connection:
+                headers = [(key, value) for key, value in self.headers() if key != "Content-Length"]
+                headers.append(("Content-Length", "9" * 5000))
+                self.send_headers(connection, headers)
+                self.read_socket_error(connection, 413)
+                self.assertFalse(completed.is_set())
+                # No EOF: the byte budget alone must terminate this worker. Do
+                # not catch resets/retry sends or replace the JSON assertion.
+                connection.sendall(b"x" * bridge.ERROR_DRAIN_MAX_BYTES)
+                self.assertTrue(completed.wait(1), "Worker ignored its drain byte cap")
+            self.assert_connection_slots_released()
+        self.translator.translate_text.assert_not_called()
+
+    def test_server_close_joins_rejected_worker_while_client_connection_stays_open(self):
+        with socket.create_connection(("127.0.0.1", self.server.server_port), timeout=5) as connection:
+            headers = [(key, value) for key, value in self.headers() if key != "Host"]
+            headers.append(("Host", "attacker.invalid"))
+            self.send_headers(connection, headers)
+            self.read_socket_error(connection, 403, "forbidden")
+            self.server.shutdown()
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                closing = executor.submit(self.server.server_close)
+                try:
+                    closing.result(timeout=bridge.ERROR_DRAIN_TIMEOUT + 1)
+                    self.assert_connection_slots_released()
+                finally:
+                    # Also unblock cleanup if the bounded-close assertion fails.
+                    connection.close()
+        self.translator.translate_text.assert_not_called()
+
     def test_binds_only_loopback_and_health_and_models_are_openai_shaped(self):
         self.assertEqual("127.0.0.1", self.server.server_address[0])
         status, _, health = http_request(self.server, "GET", "/health")
@@ -409,6 +525,77 @@ class HTTPBridgeTests(unittest.TestCase):
             self.assertEqual(200, first.result(timeout=5)[0])
         self.assertEqual(200, http_request(self.server)[0])
         self.assertEqual(2, self.translator.translate_text.call_count)
+
+
+class HandlerFinishTests(unittest.TestCase):
+    def make_handler(self):
+        handler = object.__new__(bridge.TranslationRequestHandler)
+        handler._drain_on_finish = True
+        handler.connection = Mock(spec=["shutdown", "settimeout", "recv"])
+        handler.wfile = Mock(spec=["flush"])
+        handler.rfile = Mock(spec=["read"])
+        handler.rfile.read.side_effect = AssertionError("Drain must not read buffered request data")
+        return handler
+
+    def test_flush_and_half_close_precede_bounded_socket_drain_and_stream_cleanup(self):
+        handler = self.make_handler()
+        operations = Mock()
+        operations.attach_mock(handler.wfile, "output")
+        operations.attach_mock(handler.connection, "socket")
+        handler.connection.recv.side_effect = [b"x" * 8192, b"x" * 5]
+        with patch.object(bridge, "ERROR_DRAIN_MAX_BYTES", 8197), patch.object(
+                bridge.time, "monotonic", return_value=10), patch.object(
+                bridge.BaseHTTPRequestHandler, "finish", autospec=True) as finish:
+            operations.attach_mock(finish, "cleanup")
+            handler.finish()
+        self.assertEqual(["output.flush", "socket.shutdown", "socket.settimeout",
+                          "socket.recv", "socket.settimeout", "socket.recv", "cleanup"],
+                         [call[0] for call in operations.mock_calls])
+        handler.connection.shutdown.assert_called_once_with(socket.SHUT_WR)
+        self.assertEqual([(8192,), (5,)], [call.args for call in handler.connection.recv.call_args_list])
+        handler.rfile.read.assert_not_called()
+        finish.assert_called_once_with(handler)
+
+    def test_continuous_input_cannot_extend_absolute_drain_deadline(self):
+        handler = self.make_handler()
+        handler.connection.recv.return_value = b"x"
+        with patch.object(bridge, "ERROR_DRAIN_TIMEOUT", 0.5), patch.object(
+                bridge.time, "monotonic", side_effect=[10, 10.1, 10.4, 10.5]), patch.object(
+                bridge.BaseHTTPRequestHandler, "finish", autospec=True) as finish:
+            handler.finish()
+        self.assertEqual(2, handler.connection.recv.call_count)
+        timeouts = [call.args[0] for call in handler.connection.settimeout.call_args_list]
+        self.assertAlmostEqual(0.4, timeouts[0])
+        self.assertAlmostEqual(0.1, timeouts[1])
+        finish.assert_called_once_with(handler)
+
+    def test_eof_timeout_and_disconnect_always_finish_streams(self):
+        for failure in ("eof", "timeout", "disconnect"):
+            with self.subTest(failure=failure):
+                handler = self.make_handler()
+                if failure == "eof":
+                    handler.connection.recv.return_value = b""
+                elif failure == "timeout":
+                    handler.connection.recv.side_effect = socket.timeout()
+                else:
+                    handler.connection.shutdown.side_effect = OSError("Peer disconnected")
+                with patch.object(bridge.BaseHTTPRequestHandler, "finish", autospec=True) as finish:
+                    handler.finish()
+                handler.wfile.flush.assert_called_once_with()
+                finish.assert_called_once_with(handler)
+                if failure == "disconnect":
+                    handler.connection.recv.assert_not_called()
+                else:
+                    handler.connection.recv.assert_called_once()
+
+    def test_successful_response_does_not_wait_for_a_drain(self):
+        handler = self.make_handler()
+        handler._drain_on_finish = False
+        with patch.object(bridge.BaseHTTPRequestHandler, "finish", autospec=True) as finish:
+            handler.finish()
+        handler.connection.shutdown.assert_not_called()
+        handler.connection.recv.assert_not_called()
+        finish.assert_called_once_with(handler)
 
 
 class BridgeLifecycleTests(unittest.TestCase):

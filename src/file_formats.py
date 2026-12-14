@@ -22,6 +22,7 @@ FILE_TYPE_ESP_XML = "esp_xml"
 FILE_TYPE_MCM = "mcm"
 FILE_TYPE_RAW_PLUGIN = "raw_plugin"
 FILE_TYPE_UNSUPPORTED = "unsupported"
+MAX_XML_BYTES = 50 * 1024 * 1024
 
 RAW_PLUGIN_EXTENSIONS = frozenset({".esp", ".esm", ".esl"})
 
