@@ -141,6 +141,11 @@ class ResponseParser:
         if meta_result is not None:
             return self._ensure_not_refusal(meta_result, original_text)
 
+        if not self._looks_like_unsafe_plain_text(clean_response, original_text):
+            result = self._try_plain_text_fallback(clean_response, original_text, log_callback)
+            if result is not None:
+                return self._ensure_not_refusal(result, original_text)
+
         # Try asking LLM to reformat as JSON
         if llm_client:
             result = self._try_followup_reformat(response_text, messages, llm_client, log_callback)

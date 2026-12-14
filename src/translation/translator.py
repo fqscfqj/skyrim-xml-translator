@@ -635,8 +635,7 @@ class Translator:
                 if retry_count > 0:
                     self._increment_runtime_counter("translation_retry_attempts")
                     retry_context = self._quality_checker.get_retry_context(issues)
-                    retry_prompt = self._build_retry_prompt(
-                        target_lang, retry_context, last_translation=last_translation)
+                    retry_prompt = self._build_retry_prompt(target_lang, retry_context)
                     log_emit(log_callback, self.rag_engine.config, "WARNING",
                              f"Retry {retry_count}/{max_retry_limit}",
                              module="translator", func="translate_text")
@@ -676,6 +675,7 @@ class Translator:
                 translation = self._response_parser.parse(
                     response, text, messages,
                     llm_client=self.llm_client, log_callback=log_callback)
+                last_translation = translation
                 if format_shell.has_tokens:
                     translation = self._text_analyzer.restore_protected_format_shell(
                         translation,
@@ -687,7 +687,6 @@ class Translator:
                     source_text=source_text,
                     whitespace_policy=shell_whitespace_policy,
                 )
-                last_translation = translation
 
                 # Quality check
                 issues = self._quality_checker.check(

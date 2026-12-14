@@ -266,6 +266,35 @@ class GlossaryAnchorRuntimeTests(unittest.TestCase):
 
 
 class FullEntryTranslationTests(unittest.TestCase):
+    def test_long_book_retry_sends_candidate_once_with_original_format_sentinels(self):
+        source = (
+            '<p align="center"><font size=\'28\'>Read this book.</font></p>'
+            '\n\n[pagebreak]\n\n'
+        ) * 120
+        shell = TextAnalyzer().build_protected_format_shell(source)
+        protected_translation = shell.protected_text.replace("Read this book.", "阅读这本书。")
+        expected = source.replace("Read this book.", "阅读这本书。")
+        llm = _ScriptedLLM([
+            json.dumps({"translation": shell.protected_text}),
+            json.dumps({"translation": protected_translation}),
+        ])
+        translator = _make_translator(llm)
+        result, debug = translator.translate_text(
+            source, use_rag=False, max_retries=1, return_debug_info=True)
+        self.assertEqual(expected, result)
+        self.assertEqual(2, llm.calls)
+        retry_messages = llm.messages_seen[1]
+        self.assertEqual(["system", "user", "assistant", "user"],
+                         [message["role"] for message in retry_messages])
+        self.assertEqual(shell.protected_text, retry_messages[-2]["content"])
+        self.assertNotIn("<font", retry_messages[-2]["content"])
+        self.assertNotIn("<<<PREVIOUS_TRANSLATION>>>", retry_messages[-1]["content"])
+        self.assertNotIn(shell.protected_text, retry_messages[-1]["content"])
+        self.assertIn("<<<QUALITY_EVIDENCE>>>", retry_messages[-1]["content"])
+        self.assertEqual([False, True], [a["accepted"] for a in debug["translation_attempts"]])
+        self.assertEqual("success", debug["result_status"])
+        self.assertEqual(1, translator._translation_cache.size())
+
     def test_truncated_response_fails_once_without_split_retry_or_cache(self):
         for source in (
             "The ancient gate is sealed by a powerful ward.",

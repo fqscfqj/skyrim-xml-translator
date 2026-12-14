@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from src.llm.client import LLMClient, ResponseTruncatedError
 from src.llm.cost_tracker import CostTracker
-from src.llm.retry import ErrorType
+from src.llm.retry import ErrorType, RetryTimeBudgetExceeded, execute_with_retry
 
 
 class _DummyConfig:
@@ -725,6 +725,139 @@ class LLMClientParameterOverrideTests(unittest.TestCase):
         calls = fake_client.chat.completions.calls
         self.assertEqual(calls[0]["timeout"], 180)
         self.assertEqual(calls[1]["timeout"], 121)
+
+
+class LLMClientLongTranslationTimeoutTests(unittest.TestCase):
+    def _client(self, side_effects=None, overrides=None):
+        values = {
+            ("llm", "model"): "test-model",
+            ("llm", "max_retries"): 0,
+            ("llm", "request_timeout"): 120,
+            ("llm", "request_timeout_step"): 15,
+            ("llm", "request_timeout_max"): 180,
+            ("llm", "retry_total_timeout"): 300,
+        }
+        values.update(overrides or {})
+        client = LLMClient(_DummyConfig(values))
+        fake_client = _FakeClient(side_effects)
+        _install_fake_client(client, fake_client)
+        return client, fake_client
+
+    def test_translation_timeouts_scale_with_request_length_and_are_capped(self):
+        for length, scale in ((4000, 1.0), (4001, 1.00025), (8000, 2.0),
+                              (16000, 4.0), (100000, 4.0)):
+            with self.subTest(length=length):
+                client, fake_client = self._client()
+                messages = [{"role": "user", "content": "a" * length}]
+                with (
+                    patch("src.llm.client.monotonic", side_effect=[100.0, 100.0]),
+                    patch("src.llm.client.execute_with_retry",
+                          wraps=execute_with_retry) as retry,
+                ):
+                    client.chat_completion(messages)
+                call = fake_client.chat.completions.calls[0]
+                self.assertAlmostEqual(call["timeout"], 120 * scale)
+                self.assertAlmostEqual(retry.call_args.kwargs["max_total_seconds"], 300 * scale)
+                self.assertIs(call["messages"], messages)
+                self.assertFalse(call["stream"])
+                for key in ("max_tokens", "max_completion_tokens", "max_output_tokens"):
+                    self.assertNotIn(key, call)
+
+    def test_shared_system_prompt_does_not_inflate_short_translation_budget(self):
+        client, fake_client = self._client()
+        with (
+            patch("src.llm.client.monotonic", side_effect=[100.0, 100.0]),
+            patch("src.llm.client.execute_with_retry", wraps=execute_with_retry) as retry,
+        ):
+            client.chat_completion([
+                {"role": "system", "content": "rules " * 10000},
+                {"role": "user", "content": "Translate Hello."},
+            ])
+        self.assertEqual(fake_client.chat.completions.calls[0]["timeout"], 120)
+        self.assertEqual(retry.call_args.kwargs["max_total_seconds"], 300)
+
+    def test_long_request_retry_has_enough_budget_after_original_limit(self):
+        client, fake_client = self._client(
+            [TimeoutError("request timed out"), _Response()],
+            {
+                ("llm", "max_retries"): 3,
+                ("llm", "request_timeout"): 180,
+                ("llm", "request_timeout_max"): 300,
+                ("llm", "retry_total_timeout"): 600,
+            },
+        )
+        with (
+            patch("src.llm.client.monotonic", side_effect=[100.0, 100.0, 690.08]),
+            patch("src.llm.retry.compute_delay", return_value=0.0),
+            patch("src.llm.retry.time.sleep"),
+            patch("src.llm.client.execute_with_retry", wraps=execute_with_retry) as retry,
+        ):
+            result = client.chat_completion([{"role": "user", "content": "a" * 20000}])
+        self.assertEqual(result, '{"translation":"ok"}')
+        self.assertEqual(retry.call_args.kwargs["max_total_seconds"], 2400)
+        calls = fake_client.chat.completions.calls
+        self.assertEqual([call["timeout"] for call in calls], [720, 735])
+        self.assertEqual(client.cost_tracker.get_counter("translate_api_attempts"), 2)
+
+    def test_long_request_still_stops_when_effective_budget_is_too_small(self):
+        client, fake_client = self._client(
+            [TimeoutError("request timed out"), _Response()],
+            {("llm", "max_retries"): 3},
+        )
+        with (
+            patch("src.llm.client.monotonic", side_effect=[100.0, 100.0, 690.08]),
+            patch("src.llm.retry.compute_delay", return_value=0.0),
+            patch("src.llm.retry.time.sleep"),
+            self.assertRaisesRegex(RetryTimeBudgetExceeded, "remaining=9.92s"),
+        ):
+            client.chat_completion([{"role": "user", "content": "a" * 8000}])
+        self.assertEqual(len(fake_client.chat.completions.calls), 1)
+        self.assertEqual(client.cost_tracker.get_counter("translate_api_attempts"), 1)
+
+    def test_adaptive_timeouts_never_exceed_one_hour(self):
+        client, fake_client = self._client(overrides={
+            ("llm", "request_timeout"): 1200,
+            ("llm", "request_timeout_max"): 1800,
+            ("llm", "retry_total_timeout"): 2000,
+        })
+        with (
+            patch("src.llm.client.monotonic", side_effect=[100.0, 100.0]),
+            patch("src.llm.client.execute_with_retry", wraps=execute_with_retry) as retry,
+        ):
+            client.chat_completion([{"role": "user", "content": "a" * 100000}])
+        self.assertEqual(fake_client.chat.completions.calls[0]["timeout"], 3600)
+        self.assertEqual(retry.call_args.kwargs["max_total_seconds"], 3600)
+
+    def test_disabled_total_budget_stays_disabled_for_long_translation(self):
+        client, fake_client = self._client(overrides={
+            ("llm", "retry_total_timeout"): 0,
+        })
+        with patch("src.llm.client.execute_with_retry", wraps=execute_with_retry) as retry:
+            client.chat_completion([{"role": "user", "content": "a" * 8000}])
+        self.assertEqual(fake_client.chat.completions.calls[0]["timeout"], 240)
+        self.assertEqual(retry.call_args.kwargs["max_total_seconds"], 0)
+
+    def test_search_budget_is_not_scaled_even_when_main_client_is_used(self):
+        client, fake_client = self._client()
+        with (
+            patch("src.llm.client.monotonic", side_effect=[100.0, 100.0]),
+            patch("src.llm.client.execute_with_retry", wraps=execute_with_retry) as retry,
+        ):
+            client.chat_completion_search([{"role": "user", "content": "a" * 20000}])
+        self.assertEqual(fake_client.chat.completions.calls[0]["timeout"], 120)
+        self.assertEqual(retry.call_args.kwargs["max_total_seconds"], 300)
+
+    def test_responses_api_uses_the_same_adaptive_budget(self):
+        client, fake_client = self._client(overrides={
+            ("llm", "api_mode"): "responses",
+        })
+        with (
+            patch("src.llm.client.monotonic", side_effect=[100.0, 100.0]),
+            patch("src.llm.client.execute_with_retry", wraps=execute_with_retry) as retry,
+        ):
+            client.chat_completion([{"role": "user", "content": "a" * 8000}])
+        self.assertEqual(fake_client.responses.calls[0]["timeout"], 240)
+        self.assertEqual(retry.call_args.kwargs["max_total_seconds"], 600)
 
 
 class LLMClientEmbeddingTests(unittest.TestCase):

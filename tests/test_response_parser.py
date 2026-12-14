@@ -62,12 +62,26 @@ class ResponseParserTests(unittest.TestCase):
         self.assertIsNone(result)
         self.assertIsNone(llm.messages)
 
-    def test_failed_reformat_attempts_once_then_uses_plain_text(self):
+    def test_safe_plain_text_does_not_make_a_reformat_request(self):
         for response in ("not valid JSON", RuntimeError("offline")):
             with self.subTest(response=response):
                 llm = _FollowupLLMClient(response)
                 self.assertEqual("你好", self.parser.parse("你好", "Hello", [], llm_client=llm))
-                self.assertEqual(1, llm.calls)
+                self.assertEqual(0, llm.calls)
+
+    def test_fenced_plain_translation_is_unwrapped_without_reformat(self):
+        llm = _FollowupLLMClient(RuntimeError("must not call"))
+        result = self.parser.parse("```\n你好\n```", "Hello", [], llm_client=llm)
+        self.assertEqual("你好", result)
+        self.assertEqual(0, llm.calls)
+
+    def test_long_plain_translation_preserves_all_text_without_reformat(self):
+        original = ("Read this book.\n\n[pagebreak]\n\n" * 600).strip()
+        translation = original.replace("Read this book.", "阅读这本书。")
+        llm = _FollowupLLMClient(RuntimeError("must not call"))
+        result = self.parser.parse(translation, original, [], llm_client=llm)
+        self.assertEqual(translation, result)
+        self.assertEqual(0, llm.calls)
 
     def test_direct_json(self):
         result, logs = self._parse_with_logs('{"translation":"你好"}')

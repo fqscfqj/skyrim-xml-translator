@@ -72,6 +72,9 @@ _EMBEDDING_DIMENSION_REJECTION_MARKERS = (
     "not supported",
 )
 _SEARCH_SECTIONS = ("llm_search", "llm_search_fallback")
+_LONG_TRANSLATION_BASE_CHARS = 4000
+_LONG_TRANSLATION_MAX_TIMEOUT_SCALE = 4.0
+_LONG_TRANSLATION_MAX_TIMEOUT_SECONDS = 3600.0
 
 
 class ResponseTruncatedError(RuntimeError):
@@ -847,6 +850,41 @@ class LLMClient:
             timeout_max = timeout_base
         if retry_total_timeout < 0:
             retry_total_timeout = 0.0
+        if operation == "translate":
+            # Shared system instructions do not predict translation output length.
+            request_chars = sum(
+                len(message["content"])
+                for message in messages
+                if message.get("role") == "user"
+                and isinstance(message.get("content"), str)
+            )
+            timeout_scale = min(
+                _LONG_TRANSLATION_MAX_TIMEOUT_SCALE,
+                max(1.0, request_chars / _LONG_TRANSLATION_BASE_CHARS),
+            )
+            if timeout_scale > 1.0:
+                configured_timeout = timeout_base
+                timeout_base = max(timeout_base, min(
+                    _LONG_TRANSLATION_MAX_TIMEOUT_SECONDS,
+                    timeout_base * timeout_scale,
+                ))
+                timeout_max = max(timeout_max, min(
+                    _LONG_TRANSLATION_MAX_TIMEOUT_SECONDS,
+                    timeout_max * timeout_scale,
+                ))
+                if retry_total_timeout > 0:
+                    retry_total_timeout = max(retry_total_timeout, min(
+                        _LONG_TRANSLATION_MAX_TIMEOUT_SECONDS,
+                        retry_total_timeout * timeout_scale,
+                    ))
+                log_emit(
+                    callback, self.config, "INFO",
+                    f"Full-entry translation time budget: request_chars={request_chars} "
+                    f"request_timeout={timeout_base:.1f}s (configured={configured_timeout:.1f}s) "
+                    f"request_timeout_max={timeout_max:.1f}s "
+                    f"retry_total_timeout={retry_total_timeout:.1f}s",
+                    module="llm_client", func="_call",
+                )
         self._maybe_warn_timeout_budget(
             config_section, timeout_base, retry_total_timeout, callback
         )
@@ -984,15 +1022,15 @@ class LLMClient:
             return min(proposed_timeout, remaining)
 
         def do_call():
-            attempt_counter["count"] += 1
-            if self.cost_tracker:
-                self.cost_tracker.increment_counter(f"{operation}_api_attempts")
             call_timeout = bounded_request_timeout(
                 min(
-                    timeout_base + timeout_step * (attempt_counter["count"] - 1),
+                    timeout_base + timeout_step * attempt_counter["count"],
                     timeout_max,
                 )
             )
+            attempt_counter["count"] += 1
+            if self.cost_tracker:
+                self.cost_tracker.increment_counter(f"{operation}_api_attempts")
             if attempt_counter["count"] > 1:
                 log_emit(callback, self.config, "DEBUG",
                          f"{operation} retry request timeout={call_timeout:.1f}s attempt={attempt_counter['count']}",
