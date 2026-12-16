@@ -1,0 +1,1243 @@
+[
+ {
+  "source": "Can we go somewhere private now?",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Hi lady, can we have a time to speak about our \"private business?\"",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "OK, let's start our \"business.\"",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Hello Nivenor, look what I have here.",
+  "keywords": [
+   "Nivenor"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "What should I do with this, I wonder?",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Well, I suppose I can be convinced...",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I certainly am. You know what we both want, don't you?",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Just give me the coin and we can go about our own ways.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Wouldn't mind if we'd be seeing each other more often, Nivenor.",
+  "keywords": [
+   "Nivenor"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I'm glad to see that you're running the place now.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Well, I was thinking if I could start a family of my own, maybe with you.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Why not? You're quite the catch, especially coming from a place like Riften.",
+  "keywords": [
+   "Riften"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Well, how about we spend some time together, just you and I?",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Everything alright, Constance?",
+  "keywords": [
+   "Constance"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Here, this is for you and the children. (Give 50 Gold)",
+  "keywords": [
+   "Gold"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "So, Bryling. How does this Thaneship work between the three of us?",
+  "keywords": [
+   "Bryling",
+   "Thaneship"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Both of us? What about Erikur?",
+  "keywords": [
+   "Erikur"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Erikur may have his issues, but why the need for concern?",
+  "keywords": [
+   "Erikur"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "So you want to form an internal alliance of some kind. How can I trust you?",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Something this serious would require... a personal touch.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "That was a pleasant surprise. I didn't know you were into that.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Alright then. Look's like there much for us to do, together.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "How's business, Vittoria?",
+  "keywords": [
+   "Vittoria"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "That's great and all, but I'm not sure if it's all worth the while for me.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Of course not. I'd do anything for you... uh, I mean for the Empire, of course.",
+  "keywords": [
+   "Empire"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I'm just here for my share of the profits. It's just business, after all.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Very tempting... But you are engaged, no?",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Vittoria, I hope we can keep doing \"business\" together.",
+  "keywords": [
+   "Vittoria"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I was just wondering what you've been up to these days.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Well, I do certainly have my fair share of adventures.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "One moment, I'll get us some.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I wouldn't call myself a bard. I'm good at butchering things, poems included.",
+  "keywords": [
+   "bard"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I wouldn't mind spending time to learn more about you.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I had a great time, Vivienne. We should meet more often.",
+  "keywords": [
+   "Vivienne"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I would like to make a donation, figured you might need this. (Give 100 Gold)",
+  "keywords": [
+   "Gold"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Right here, one for the fine lady.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Glad I wasn't too late to stop him.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Don't worry about it. I wouldn't let that happen to a fine lady.",
+  "keywords": [
+   "fine lady"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Alright, if you insist. I could use the septims.",
+  "keywords": [
+   "septims"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Wait, are you sure about this? You are married, aren't you?",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Well, I can talk to your husband for you if you'd like.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "So, I take it you need company, someone to be by your side.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Very well, it would be my absolute pleasure.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I'm sorry, but I don't think it's right for me.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I hope you enjoy my company. We could see each other from time to time.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I hope with the killer dealt with, your family can find peace.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "As much as it hurts, I think your father is right.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I know you're upset. But you need to move on for your family and your own sake.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "It's alright, so long as you're feeling better.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "That's good. If you need anything, know that I'm here for you.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Is there anything I can help with?",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I'll see what I can do. Where shall I go to investigate?",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I heard you were expecting someone...",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "No. The Dark Brotherhood is no more.",
+  "keywords": [
+   "Dark Brotherhood"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I'm no assassin, but maybe I could help deal with your problem.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "First tell me about Alain and why you want him dead.",
+  "keywords": [
+   "Alain"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Any details on his whereabouts?",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Alright, I suppose I can deal with him for you.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "What does this have to do with Nilsine?",
+  "keywords": [
+   "Nilsine"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Alain is a criminal who deserves to be punished, but clearly not Nilsine.",
+  "keywords": [
+   "Alain",
+   "Nilsine"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Calm down, woman. You don't really hate Nilsine at all, do you?",
+  "keywords": [
+   "Nilsine"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "What if I speak to the Shatter-Shields for you instead?",
+  "keywords": [
+   "Shatter-Shields"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I have news for you. It turned out to be Muiri...",
+  "keywords": [
+   "Muiri"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Hold on, I can assure you Muiri was as much of a victim as you were.",
+  "keywords": [
+   "Muiri"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Here, I have recovered Aegisbane from Alain. He was acting alone.",
+  "keywords": [
+   "Aegisbane",
+   "Alain"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I'm relieved to hear that. I think you've all been through enough.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Alain has met his end.",
+  "keywords": [
+   "Alain"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Don't worry. They are now aware of the whole truth.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Fine, whatever you say then. I don't have time for this.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Never mind. I'm actually not interested in politics. Good luck with that.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Actually, I was indeed just joking. My apologies.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "What do you want me to do with Aegisbane? ",
+  "keywords": [
+   "Aegisbane"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I would like to return Aegisbane to you.",
+  "keywords": [
+   "Aegisbane"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Alaine tricked Muiri into this. He was acting alone. (Persuasion)",
+  "keywords": [
+   "Alaine",
+   "Muiri",
+   "Persuasion"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Unfaithful Nivenor",
+  "keywords": [
+   "Unfaithful Nivenor",
+   "Nivenor"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Confront Nivenor about the Requested Report",
+  "keywords": [
+   "Nivenor",
+   "Requested Report"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Lead Nivenor somewhere discreet.",
+  "keywords": [
+   "Nivenor"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Talk to Nivenor once more.",
+  "keywords": [
+   "Nivenor"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Kind-Hearted Constance",
+  "keywords": [
+   "Kind-Hearted Constance"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Follow Constance to her room.",
+  "keywords": [
+   "Constance"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "The Reliable Bryling",
+  "keywords": [
+   "The Reliable Bryling"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Follow Bryling to her home.",
+  "keywords": [
+   "Bryling"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Speak to Bryling.",
+  "keywords": [
+   "Bryling"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Baroness of the East",
+  "keywords": [
+   "Baroness of the East"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Lead Vittoria to somewhere private.",
+  "keywords": [
+   "Vittoria"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Sultry Vivienne",
+  "keywords": [
+   "Sultry Vivienne"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Give a bottle of Spiced Wine to Vivienne.",
+  "keywords": [
+   "Spiced Wine",
+   "Vivienne"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Bring Vivienne somewhere private.",
+  "keywords": [
+   "Vivienne"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Talk to Vivienne once again.",
+  "keywords": [
+   "Vivienne"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "To Comfort a Mourner",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Find the legit owner of Aegisbane.",
+  "keywords": [
+   "Aegisbane"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Search for the suspicious person in Markarth.",
+  "keywords": [
+   "Markarth"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Find a way to prove Muiri's innocence.",
+  "keywords": [
+   "Muiri"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Return to Muiri.",
+  "keywords": [
+   "Muiri"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Arivanya in Distress",
+  "keywords": [
+   "Arivanya"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Bring Arivanya somewhere private",
+  "keywords": [
+   "Arivanya"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "RZUQ_cFlirt",
+  "keywords": [
+   "RZUQ_cFlirt"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "How could I say no to that?",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "How could I say no to that?",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "(smile)",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Am I sensing that you may be interested in me?",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Oh really? What kind of woman would do such a thing? Hmm... fine. Just this once.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Go... Go right ahead then. Bed me. That's what you want, isn't it? My body.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Fine! I'll take care of it, just please leave me alone.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I see. Well, if you're looking for company, I suppose I could do worse.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Now, I guess I should get back to my husband.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Sweet Mara, what have I done?",
+  "keywords": [
+   "Sweet Mara"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Well... I try...",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Are you joking? Oh! I... Oh. Perhaps not, then...",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Are you... interested in me?",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Why, thank you. I'm flattered.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Oh my...",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Don't say that out loud. Not here.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "This way...",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Come on. Take me to bed.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Well yes, why wouldn't I be? You are my gallant hero. You look so... appealing. ",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I wish I could go with you... (sigh)",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "My love, please be careful and come back soon.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Thank you! Mara bless you.",
+  "keywords": [
+   "Mara"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Oh, yes. Of course... the whole Thane thing. I'd forgotten. If you're ready then, can we get this out of the way?",
+  "keywords": [
+   "Thane"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "There's pressing concerns that need dealing with.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Actually, we both do.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Between you and I, I think his motivations are a bit more self-serving.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "And who would be her protector?",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "You're not afraid, are you? What do you want?",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Here, I want you to have this. Don't ask. Just take it.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Look, I appreciate everything you've done, and I will never forget it.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "You're someone who gets things done, I like that.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Please, call upon me if I can be of any service.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Ooh, good, thanks to your efforts. I'm surprised!",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "You've done us a great service.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I suppose you're here to extort something from me? Is that it?",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Me? Really? Oh?",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I'm spoken for, you know. So don't get any ideas.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "But, I suppose I could make an exception...",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Now I've got the itch for you, if you're interested.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Of course, sweetie.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Might be fun... working together.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "It's no easy thing to make love in troubled times.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Well, if you insist.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Oh, you and I should spend some time together.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "(Laughter)",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "You've done well by restoring our festival.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I think there's much that we can learn from each other.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "You are pleasant company.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "It gets lonely out here you know.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Sweetie, shall we? You and me...",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "If you need me, just give a holler.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "You know where to find me.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "It's been difficult to get provisions lately. I can scarcely feed the children.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "But this will be a huge help. Thank you. Mara bless you.",
+  "keywords": [
+   "Mara"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I'm still finding Spiced Wine to be the best drink I've ever tasted.",
+  "keywords": [
+   "Spiced Wine"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Well... At least allow me to reward you for your selfless action.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Are you... interested in me?",
+  "keywords": [],
+  "source_route": "cache"
+ },
+ {
+  "source": "I don't know...",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "(Sigh) Umm...",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Tell you what lover, please accept this as a token of gratitude. Take me.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I... well... that's, uh... (Sigh)",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "The man's given me nothing.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "He's been spending more and more time fawning over the horses, all day long.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "It's difficult... I can't help but feel we could be doing more...",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Uh... I don't think so.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "He made it clear the last time we spoke that he had no interest in me.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Life without love is hardly worth living, is it?",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I need someone to provide love through these difficult times.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Oh yes please! Take me. I can't wait.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Oh, well then, I'd best be on my way.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Here's some coin for your help.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Oh yes, of course! I'll be happy to serve you.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Please come by soon. Farewell.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "You've done us a great service.",
+  "keywords": [],
+  "source_route": "cache"
+ },
+ {
+  "source": "What? What's that supposed to mean?",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "My sister was murdered. Do you have any idea what that's like? What I'm going through?",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Well, I...",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I... It's just this... It's difficult sometimes.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "(Sigh)... Look, forgive me. I didn't mean to assume.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "You're right... I know just what you mean.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Well, I feel better now. Thanks to you.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "But at least I know where to start now... To start living.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "That's generous of you to say. You're a good friend.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "There's some company I certainly prefer over others.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "You'll always be welcome here.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Well, there's something... personal I was hoping you would do for me.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "There's rumors of late that someone's planning trouble for us.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I'm just worried for my family. It's just... Maybe it's not safe here.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I heard they're probably not from here.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "No... Somewhere far from here, I'd suspect.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Markarth is probably the place to start.",
+  "keywords": [
+   "Markarth"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "What? What kind of joke is this?",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Look, don't waste my time.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "You have no business here. Be on your way.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Oh really? Well maybe you can help me.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "What I need is for Alain Dufont to die! I want him hunted down and murdered like the dog he is!",
+  "keywords": [
+   "Alain Dufont"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Once Alain is dead, I'll pay you.",
+  "keywords": [
+   "Alain"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "So I guess you decided not to kill her as well. I have to admit... I'm disappointed.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Just remember, that was your decision.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Do whatever you want then!",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "(Sigh)... Look, I... I wish things were otherwise. But there's nothing I can do.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Yeah, you're right. It wasn't the best idea. I was just, well... Never mind.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I doubt they'll believe my innocence, but all right.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "It was all lies... She ruined my family!",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "She'd kill me, that little thief... That...Traitor!",
+  "keywords": [
+   "Traitor"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Oh my! This is...",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Very well. I think, perhaps...",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "We can consider this incident nothing more than an unfortunate misunderstanding.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Thank you. You've been a great help to me.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Here, I want you to have this. I insist.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "And... What about Nilsine?",
+  "keywords": [
+   "Nilsine"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I... I'm grateful. It's just this... this isn't at all how I imagined things would play out, but...thank you.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "You have more than fulfilled your part of the bargain. Please, take this - as payment, and a symbol of my affection.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Last I heard, Aegisbane, Sigil of Clan Shatter-Shield, was stolen by a couple of swindlers. Alain and... Muiri. Yeah.",
+  "keywords": [
+   "Aegisbane",
+   "Sigil of Clan Shatter-Shield",
+   "Clan Shatter-Shield",
+   "Alain",
+   "Muiri"
+  ],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "So, you're finally back...",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "It was my father's but I'm certain you'll put it to good use.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "You earned it after all...",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Well, would you look at that!",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I can hardly believe it!",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "I can't believe I got caught!",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "You're the best a woman could ask for.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "Alright, let's try something... fun.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ },
+ {
+  "source": "We can consider this incident nothing more than an unfortunate misunderstanding.",
+  "keywords": [],
+  "source_route": "cache"
+ },
+ {
+  "source": " I'm sorry, but you really must leave.",
+  "keywords": [],
+  "source_route": "primary_llm"
+ }
+]

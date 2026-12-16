@@ -1,0 +1,69 @@
+{
+ "model": "muse-ember-1.1-free",
+ "tag": "v5fix",
+ "prompts_dir": "live",
+ "wall_seconds": 35.5,
+ "usage": {
+  "total_requests": 2,
+  "total_prompt_tokens": 3896,
+  "total_completion_tokens": 5898,
+  "total_cached_prompt_tokens": 1780,
+  "cache_usage_reports": 2,
+  "cache_reported_prompt_tokens": 3896,
+  "prompt_cache_hit_rate": 0.4569,
+  "total_tokens": 9794,
+  "estimated_cost_usd": 0.0,
+  "by_operation": {
+   "translate": {
+    "requests": 2,
+    "prompt_tokens": 3896,
+    "cached_prompt_tokens": 1780,
+    "completion_tokens": 5898,
+    "cost": 0.0,
+    "cache_usage_reports": 2,
+    "cache_reported_prompt_tokens": 3896,
+    "prompt_cache_hit_rate": 0.4569
+   }
+  },
+  "by_model": {
+   "muse-ember-1.1-free": {
+    "requests": 2,
+    "prompt_tokens": 3896,
+    "cached_prompt_tokens": 1780,
+    "completion_tokens": 5898,
+    "cost": 0.0,
+    "cache_usage_reports": 2,
+    "cache_reported_prompt_tokens": 3896,
+    "prompt_cache_hit_rate": 0.4569
+   }
+  },
+  "counters": {
+   "translate_api_attempts": 2,
+   "prompt_cache_usage_reports": 2
+  }
+ },
+ "results": [
+  {
+   "idx": 72,
+   "edid": "[0200083C]",
+   "rec": "INFO:NAM1",
+   "source": "It's not a big deal to cheat a little.",
+   "existing_dest": "出轨一点点也不是什么大事。",
+   "translation": "稍微出轨一下没什么大不了的。",
+   "status": "success",
+   "details": "",
+   "elapsed": 4.98
+  },
+  {
+   "idx": 83,
+   "edid": "[02000847]",
+   "rec": "INFO:NAM1",
+   "source": "It's so big! One taste isn't cheating right?",
+   "existing_dest": "这么大！尝一口不算作弊吧？",
+   "translation": "好大啊！尝一口不算出轨吧？",
+   "status": "success",
+   "details": "",
+   "elapsed": 35.52
+  }
+ ]
+}

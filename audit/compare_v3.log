@@ -1,0 +1,869 @@
+Loaded 104 cases from C:\Users\fqscf\Desktop\1.xml
+Building RAG engine and precomputing glossary context ...
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'nix hound': using 'Nix Hound' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'yip': using '(yip)' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'conjure sundered shade': using 'Conjure  Sundered Shade' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'you re dead': using 'You're dead!' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'mother': using 'Mother?' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'exactly': using 'Exactly!' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'leave me be': using 'Leave me be.' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'i will find you': using 'I will find you.' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'no': using 'No' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'yes let me show you': using 'Yes. Let me show you.' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'who are you': using 'Who are you?' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'of course i wouldn t be telling you where to find them if i desired them for myself': using 'Of course. I wouldn't be telling you where to find them if I desired them for myself.' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'no': using 'No' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'goodbye': using 'Goodbye' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'show yourself': using 'Show yourself!' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'you lack the required item': using 'You lack the required item' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'of course i wouldn t be telling you where to find it if i desired it for myself': using 'Of course. I wouldn't be telling you where to find it if I desired it for myself.' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'all right': using 'All right.' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'hunh': using 'Hunh!' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'no': using 'No' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'hmm': using 'Hmm...' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'use your vampire lord power': using 'Use your Vampire Lord power' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'bats': using 'Bats' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'werewolf': using 'Werewolf' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'also known as altmer in their homeland of summerset isle the high elves are the most strongly gifted in the arcane arts of all the races they can call upon their highborn power to regenerate magicka quickly': using 'Also known as "Altmer" in their homeland of Summerset Isle, the high elves are the most strongly gifted in the arcane arts of all the races. They can call upon their Highborn power to regenerate Magicka quickly.' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'rii': using 'Rii!' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'good': using 'Good...' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'got it': using 'Got it.' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'hsss': using 'Hsss' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'never': using 'Never' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'hmm': using 'Hmm...' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'there you are': using 'There you are!' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'wayshrine': using 'Wayshrine' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'not like this': using 'Not like this...' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'stand aside': using 'Stand aside!' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'dur': using 'Dur...' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'yes': using 'Yes' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'arvak': using 'Arvak' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'serana': using 'Serana' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'agh': using 'Agh...' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'hmm': using 'Hmm...' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'where are you': using 'Where are you!' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'yes': using 'Yes' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'that s it': using 'That's it...' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'gaan': using 'Gaan...' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'hello': using 'Hello' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'arvak': using 'Arvak' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'woah': using 'Woah...' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'gah': using 'Gah...' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'aggh': using 'Aggh!' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'yes master': using 'Yes… master…' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'you fol low me': using 'You. Fol. Low. Me?' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'be careful': using 'Be careful!' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'ugh': using 'Ugh...' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'you fol low me': using 'You. Fol. Low. Me?' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'azura take you': using 'Azura take you.' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'what s that': using '... what's that?' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'what s happening': using 'What's happening...' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'netch calf': using 'Netch Calf' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'let me see that': using 'Let me see that.' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'let s go': using 'Let's go.' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'not yet': using 'Not... yet...' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'ven': using 'Ven...' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'they re in my head': using 'They're in my head.' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'follow me i need your help': using 'Follow me. I need your help.' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'what in the': using 'What in the...?' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'i can t believe it': using 'I can't believe it.' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'i m back': using 'I'm back.' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'nooo': using 'Nooo!' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'thief': using 'Thief' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'zii gron': using 'Zii...Gron!' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'gol': using 'Gol!' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'assassin': using 'Assassin' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'die n wah': using 'Die N'wah!' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'leave now': using 'Leave now.' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'yol': using 'Yol!' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'unh': using 'Unh!' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'gratian caerellius': using 'Gratian Caerellius' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'hiss': using '(hiss)' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'east empire company': using 'East Empire Company' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'i do not fear death': using 'I do not fear death.' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'nah kest': using 'Nah...Kest!' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'nuh': using 'Nuh...' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'what': using 'What?' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'mul': using 'Mul...' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'grah dun': using 'Grah Dun!' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'solstheim': using 'Solstheim' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'i ll find you': using '...I'll find you...' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'hiss': using '(hiss)' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'fire spells do 25 more damage': using 'Fire spells do 25% more damage.' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'stop that': using 'Stop that.' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'not again': using 'Not again!' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'mid': using 'Mid!' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'i ll find you': using '...I'll find you...' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'toor shul': using 'Toor...Shul!' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'fus': using 'Fus!' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'shock spells do 25 more damage': using 'Shock spells do <25>% more damage.' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'frost spells do 25 more damage': using 'Frost spells do 25% more damage.' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'riekling chief': using 'Riekling Chief' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'right then': using 'Right, then.' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'i can t get them out': using 'I can't get them out!' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'myrwatch': using 'Myrwatch' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'morthal': using 'Morthal' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'falkreath': using 'Falkreath' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'waaaaaaah': using 'Waaaaaaah!' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'dead man s dread': using 'Dead Man's Dread' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'mmm hmm': using 'Mmm hmm.' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'nchuanthumz': using 'Nchuanthumz' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'whiterun': using 'Whiterun' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'dragon bridge': using 'Dragon Bridge' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'goldenhills plantation': using 'Goldenhills Plantation' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'leave me alone': using 'Leave me alone.' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'milk drinker': using 'Milk drinker.' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'gallows hall': using 'Gallows Hall' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'rorikstead': using 'Rorikstead' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'windhelm': using 'Windhelm' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'take care': using 'Take care.' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'riverwood': using 'Riverwood' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'solitude': using 'Solitude' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'winterhold': using 'Winterhold' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'bloodchill manor': using 'Bloodchill Manor' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'let s play a game': using 'Let's play a game!' as lookup default
+[2026-12-14T21:30:04+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'riften': using 'Riften' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'hendraheim': using 'Hendraheim' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'tundra homestead': using 'Tundra Homestead' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'markarth': using 'Markarth' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'mama': using 'Mama!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'all right i ll see you there': using 'All right, I'll see you there!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'shadowfoot sanctum': using 'Shadowfoot Sanctum' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'no never mind': using 'No. Never mind.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'dawnstar': using 'Dawnstar' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'dragonborn': using 'Dragonborn' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'please someone help me': using 'Please, someone, help me!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'lok': using 'Lok!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'go on': using 'Go on.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'why why': using 'Why!? Why?!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'i ve failed': using 'I've...failed...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'maybe': using 'Maybe.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'you ll have to do better than that': using 'You'll have to do better than that!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'you won t get away': using 'You won't get away.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'just a taste': using 'Just a taste...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'medium': using 'Medium' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'sigh': using '(sigh)' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'no not like this': using 'No... not like this.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'gee up there': using 'Gee up, there.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'khajiit': using 'Khajiit' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'stormblade': using 'Stormblade!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'of course let s go': using 'Of course! Let's go.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'murder': using 'Murder' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'i m going to put you down': using 'I'm going to put you down.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'lun': using 'Lun!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'great let s go': using 'Great! Let's go!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'force alias jarl s surrender': using 'Force <Alias=Jarl>'s surrender' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'kynesgrove': using 'Kynesgrove' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'bone breaker': using 'Bone Breaker' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'what s happening': using 'What's happening...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'excellent': using 'Excellent!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'you are not worthy': using 'You are not worthy.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'noooo': using 'Noooo....' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'get out of here': using 'Get out of here.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'yeah': using 'Yeah.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'long live the empire': using 'Long live the Empire!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'speak to brynjolf': using 'Speak to Brynjolf' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'where d you come from': using 'Where'd you come from?!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'yes yes i do': using 'Yes. Yes, I do.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'all right': using 'All right.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'pardon me': using 'Pardon me.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'contract': using 'Contract' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'so what now': using 'So... what now?' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'vampire': using 'Vampire' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'lurbuk': using 'Lurbuk' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'yeah': using 'Yeah.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'drum': using 'Drum' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'talos be with you': using 'Talos be with you!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'leather helmet': using 'Leather Helmet' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'aye': using 'Aye.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'kill': using 'Kill' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'get away from me': using 'Get away from me!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'yol': using 'Yol!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'i m listening': using 'I'm listening...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'what now': using 'What now?' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'let s finish this': using 'Let's finish this!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'astrid': using 'Astrid' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'this is it': using 'This is it!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'gerdur': using 'Gerdur' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'back off': using 'Back off!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'this can t be happening': using 'This can't be happening.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'my favorite drinking buddy let s get some mead': using 'My favorite drinking buddy! Let's get some mead.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'exit': using '(Exit)' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'fire': using 'Fire' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'agh it hurts': using 'Agh! It... hurts.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'um yeah': using 'Um... yeah...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'karliah': using 'Karliah' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'excellent work': using 'Excellent work!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'nirya': using 'Nirya' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'until next time': using 'Until Next Time' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'this one s mine': using 'This one's mine!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'why me': using 'Why me...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'hmm': using 'Hmm...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'that s the spirit': using 'That's the spirit!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'fo': using 'Fo...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'redguard': using 'Redguard' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'wait i hear something': using 'Wait... I hear something!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'sigh': using '(sigh)' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'no': using 'No' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'not yet': using 'Not yet' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'oh': using 'Oh?' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'you d better give me five septims right now or i m going to bloody your nose': using 'You'd better give me five septims right now, or I'm going to bloody your nose...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'hold on i need a minute': using 'Hold on. I need a minute.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'pagebreak p align center the last king of the ayleids by herminia cinna p pagebreak p align left img src img textures interface books illuminated letters t letter png he ayleids or heartland high elves ruled cyrodiil in the long ages of myth before the beginning of recorded history one of the earliest recorded dates in fact is the fall of white gold tower in 1e 243 which is commonly assumed to mark the end of the ayleids although ayleid rule over all of cyrodiil was indeed broken in 1e 243 this was only one of the most obvious stages near the end of a long decline the first two centuries of the first era saw increasing strife between the great ayleid lords of cyrodiil alessia appears to have taken advantage of a period of civil war to launch her uprising imperial historians have traditionally attributed her victory to intervention from skyrim but it appears that she had at least as much help from rebel ayleid lords during the siege of white gold tower the popular image of the ayleids as brutal slavemasters is based in fact of course but it is less well known that a number of ayleid princes continued to rule parts of cyrodiil after 263 as vassals of the new empress of cyrodiil this suggests either that ayleid rule was not universally detested or that alessia and her successors were more pragmatic than is traditionally believed or perhaps some of both in any event excavations at a number of ayleid sites show continued occupation and even expansion during the so called late ayleid period 1e 243 c 498 at first many ayleid lords continued to rule as vassals of the new human regime in some cases ayleid supporters of alessia were even rewarded with new lands taken from slain enemies it is not clear to what extent human slavery continued under the cyrodilic empire humans continued to dwell in the ayleid ruled areas of cyrodiil but there is nothing definitive to show under what terms this was an uneasy relationship from the beginning and was not destined to last long resentment at the continued presence of ayleid nobles within the empire was a contributing factor to the rise of the so called alessian order founded by maruhk the first victims of the alessians were the ayleids of cyrodiil in the early 300s the surviving ayleid communities in human ruled areas were obliterated one by one the refugees temporarily swelling the power of the remaining ayleid lordships then in 361 the alessians gained control of the empire and enforced the alessian doctrines throughout its domain the ayleid lordships were abolished enforcement of this decree does not appear to have required much direct violence it seems that by this point the balance of power was so overwhelmingly against them and their fate so long foreshadowed that most of the remaining ayleids simply left cyrodiil eventually being absorbed into the elven populations of valenwood and high rock indeed the rise of the direnni hegemony may be linked to this exodus of ayleids from cyrodiil a connection so far little studied by historians still a remnant ayleid population seems to have survived the rule of the alessians because we hear of the last king of the ayleids joining the battle of glenumbria moors where the dirennis decisively defeated the alessians in 482 how this king s people survived the preceding century is unknown we do not even know who they were although recent research points to nenalata as the possible resting place of this last king unfortunately in the current state of the empire funds are no longer available for proper scientific investigation of such extensive ruins so the answer to these questions will have to be left to future generations': using '[pagebreak]
+<p align="center">
+
+
+The Last King 
+of
+the Ayleids
+
+by
+Herminia Cinna
+</p>
+
+
+
+[pagebreak]
+<p align="left">
+<img src='img://Textures/Interface/Books/Illuminated_Letters/T_letter.png'>he Ayleids, or Heartland High Elves, ruled Cyrodiil in the long ages of Myth before the beginning of recorded  history. One of the earliest recorded dates, in fact, is the Fall of White Gold Tower in 1E 243, which is commonly  assumed to mark the end of the Ayleids.
+
+Although Ayleid rule over all of Cyrodiil was indeed broken in 1E 243, this was only one of the most obvious stages  near the end of a long decline. The first two centuries of the First Era saw increasing strife between the great  Ayleid lords of Cyrodiil. Alessia appears to have taken advantage of a period of civil war to launch her uprising.  Imperial historians have traditionally attributed her victory to intervention from Skyrim, but it appears that she  had at least as much help from rebel Ayleid lords during the siege of White Gold Tower.
+
+The popular image of the Ayleids as brutal slavemasters is based in fact, of course, but it is less well-known that  a number of Ayleid princes continued to rule parts of Cyrodiil after 263, as vassals of the new Empress of Cyrodiil.  This suggests either that Ayleid rule was not universally detested, or that Alessia and her successors were more  pragmatic than is traditionally believed, or perhaps some of both.
+
+In any event, excavations at a number of Ayleid sites show continued occupation and even expansion during the  so-called Late Ayleid Period (1E 243 - c. 498). At first, many Ayleid lords continued to rule as vassals of the new  human regime. In some cases, Ayleid supporters of Alessia were even rewarded with new lands taken from slain  enemies. It is not clear to what extent human slavery continued under the Cyrodilic Empire. Humans continued to  dwell in the Ayleid-ruled areas of Cyrodiil, but there is nothing definitive to show under what terms.
+
+This was an uneasy relationship from the beginning, and was not destined to last long. Resentment at the continued  presence of Ayleid nobles within the Empire was a contributing factor to the rise of the so-called Alessian Order  founded by Maruhk. The first victims of the Alessians were the Ayleids of Cyrodiil. In the early 300s, the surviving  Ayleid communities in human-ruled areas were obliterated one by one, the refugees temporarily swelling the power of  the remaining Ayleid lordships.
+
+Then in 361, the Alessians gained control of the Empire and enforced the Alessian Doctrines throughout its domain.  The Ayleid lordships were abolished. Enforcement of this decree does not appear to have required much direct  violence -- it seems that by this point the balance of power was so overwhelmingly against them, and their fate so  long foreshadowed, that most of the remaining Ayleids simply left Cyrodiil, eventually being absorbed into the Elven  populations of Valenwood and High Rock. Indeed, the rise of the Direnni Hegemony may be linked to this exodus of  Ayleids from Cyrodiil (a connection so far little studied by historians).
+
+Still, a remnant Ayleid population seems to have survived the rule of the Alessians, because we hear of "the last  king of the Ayleids" joining the battle of Glenumbria Moors where the Dirennis decisively defeated the Alessians in  482. How this king's people survived the preceding century is unknown. We do not even know who they were, although  recent research points to Nenalata as the possible resting place of this "last king." Unfortunately, in the current  state of the Empire, funds are no longer available for proper scientific investigation of such extensive ruins, so  the answer to these questions will have to be left to future generations.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'yeah why': using 'Yeah? Why?' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'look at that': using 'Look at that.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'orgnar': using 'Orgnar.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'stay safe': using 'Stay safe!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'we never should have brought that thing here': using 'We never should have brought that thing here...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'damn right': using 'Damn right!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'mul': using 'Mul' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'okay okay': using 'Okay, okay!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'gaaaaah': using 'Gaaaaah!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'darkwater crossing': using 'Darkwater Crossing' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'here take this for your trouble': using 'Here, take this for your trouble.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'this way': using 'This way.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'dragon': using 'Dragon' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'failed': using '[FAILED]' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'nah': using 'Nah...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'raan': using 'Raan!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'no': using 'No' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'thieves guild': using 'Thieves' Guild' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'well i': using 'Well, I...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'very well then': using 'Very well, then.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'flute': using 'Flute' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'get out of my face': using 'Get out of my face!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'ro': using 'Ro...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'no i m not': using 'No. I'm not.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'gerdur': using 'Gerdur' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'there s no escape': using 'There's no escape.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'enough of this': using 'Enough of this!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'oh i don t believe those rumors my friend besides who would ever want to harm such beauty': using 'Oh, I don't believe those rumors, my friend. Besides, who would ever want to harm such beauty?' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'honningbrew mead': using 'Honningbrew Mead' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'iron helmet': using 'Iron Helmet' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'oh no': using 'Oh no...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'you re dead': using 'You're dead!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'yes mum': using 'Yes, mum?' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'murder': using 'Murder' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'lute': using 'Lute' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'borkul the beast': using 'Borkul the Beast' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'come back and see us again': using 'Come back and see us again.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'yes sir': using 'Yes sir.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'hold there': using 'Hold, there!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'unknown effect': using '(Unknown Effect)' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'stormcloaks': using 'Stormcloaks' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'kill him': using 'Kill him!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'hun': using 'Hun!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'yes what is it': using 'Yes? What is it?' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'noooo': using 'Noooo....' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'iiz': using 'Iiz!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'unless you intend to bury someone this isn t the place you re looking for traveler': using 'Unless you intend to bury someone, this isn't the place you're looking for, traveler.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'light': using 'Light' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'yes listener': using 'Yes, Listener?' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'what s going on': using 'What's going on?' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'i do': using 'I do!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'fiik': using 'Fiik...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'kill the vampire': using 'Kill the Vampire' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'yes sir': using 'Yes sir.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'for the glory of the empire': using 'For the glory of the Empire.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'dwemer museum': using 'Dwemer Museum' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'no not really': using 'No. Not really.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'thanks i guess': using 'Thanks, I guess.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'i m ready to go': using 'I'm ready to go!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'gallus': using 'Gallus' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'and you': using 'And you...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'liar': using 'Liar!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'well done': using 'Well done.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'dragon': using 'Dragon' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'black briar meadery': using 'Black Briar Meadery' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'repair': using 'Repair' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'i ve got to get out of here': using 'I've got to get out of here.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'finally': using 'Finally.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'what the': using 'What the...?!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'oh oh i see': using 'Oh. Oh I see.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'go on get out of here': using 'Go on, get out of here!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'argonian': using 'Argonian' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'lead the way': using 'Lead the way.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'no not like this': using 'No... not like this.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'here this is for you': using 'Here, this is for you.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'margret': using 'Margret' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'su': using 'Su...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'you re still alive': using 'You're still alive?' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'fine': using 'Fine' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'here take it': using 'Here. Take it.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'you better know what you re doing': using 'You better know what you're doing.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'jarl ulfric': using 'Jarl Ulfric...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'citizen': using 'Citizen.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'assault': using 'Assault' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'wait': using 'Wait...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'orgnar': using 'Orgnar' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'i was trying to get to morrowind the dunmer don t care much for the thalmor and i figured i d be safe there as safe as anywhere that is': using 'I was trying to get to Morrowind. The Dunmer don't care much for the Thalmor and I figured I'd be safe there. As safe as anywhere, that is.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'what the': using 'What the...?!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'many thanks': using 'Many Thanks' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'but i do not know the thu um you seek krosis it cannot be known to me': using 'But I do not know the Thu'um you seek. Krosis. It cannot be known to me.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'success': using 'Success' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'get going': using 'Get going.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'many thanks': using 'Many Thanks' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'item s added': using 'Item(s) added' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'i think': using 'I think...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'excuse me': using 'Excuse me.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'yes': using 'Yes' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'tiid': using 'Tiid!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'this should be fun': using 'This should be fun.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'sleep': using 'Sleep' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'oh no you don t': using 'Oh no you don't!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'i can t believe that worked': using 'I can't believe that worked!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'i m ready let s go': using 'I'm ready. Let's go!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'bye': using 'Bye.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'attack': using 'Attack' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'lead on then': using 'Lead on, then.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'you re losing this war and you know it': using 'You're losing this war and you know it.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'too bad we can t read these carvings who knows what secrets we d uncover': using 'Too bad we can't read these carvings.  Who knows what secrets we'd uncover?' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'done': using 'Done' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'this isn t over': using 'This isn't over.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'wait': using 'Wait...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'get out of my sight': using 'Get out of my sight.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'legate': using 'Legate!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'new save': using '[NEW SAVE]' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'peace': using 'Peace' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'whoa': using 'Whoa.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'fjotra': using 'Fjotra' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'is he dead': using 'Is he dead?' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'old hroldan': using 'Old Hroldan' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'poison the honningbrew vat': using 'Poison the Honningbrew Vat' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'spells cost 3 less to cast': using 'Spells cost <3>% less to cast.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'drelas cottage': using 'Drelas' Cottage' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'what the': using 'What the...?!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'wow': using 'Wow.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'good job': using 'Good job.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'what do you want you have no business being in here': using 'What do you want? You have no business being in here.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'breton': using 'Breton' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'dragons do 25 less melee damage': using 'Dragons do 25% less melee damage.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'father': using 'Father!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'the eye of magnus': using 'The "Eye of Magnus"?' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'leave now': using 'Leave now.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'get moving': using 'Get moving!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'joor': using 'Joor...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'citizen': using 'Citizen' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'stonehills': using 'Stonehills' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'drennen': using 'Drennen' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'nothing i can t handle': using 'Nothing I can't handle!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'elisif': using 'Elisif' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'yes father': using 'Yes... father.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'ha ha ha ha ha': using 'Ha ha ha ha ha.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'finally': using 'Finally.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'congratulations': using 'Congratulations!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'damn you': using 'Damn you!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'go away please': using 'Go away... please?' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'i ll see what i can do': using 'I'll see what I can do...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'are you all right': using 'Are you all right?' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'too slow': using 'Too slow!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'pathetic': using 'Pathetic.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'iron armor': using 'Iron Armor' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'jouane': using 'Jouane' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'kill the emperor': using 'Kill the Emperor' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'faas': using 'Faas!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'black briar manor': using 'Black-Briar Manor' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'tag you re it': using 'Tag, you're it!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'i m sorry': using 'I'm sorry...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'yes yes goodbye': using 'Yes, yes. Goodbye.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'the greybeards': using 'The Greybeards?' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'the eye of magnus': using 'The Eye of Magnus' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'help': using 'Help' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'beem ja': using 'Beem-Ja' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'not this again': using 'Not this again...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'eyes open': using 'Eyes Open' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'no not yet': using 'No, not yet.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'farengar': using 'Farengar' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'black briar lodge': using 'Black Briar Lodge' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'heavy': using 'Heavy' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'you re talking about the literal end of the world': using 'You're talking about... the literal end of the world?' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'i m not afraid of you': using 'I'm not afraid of you!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'where am i': using 'Where... am I...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'whatever you say': using 'Whatever you say!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'so it begins': using 'So, it begins.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'farkas': using 'Farkas' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'you re back': using 'You're back!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'it s nothing': using 'It's nothing.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'sure whatever': using 'Sure. Whatever.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'i can do this all day': using 'I can do this all day.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'by the nine': using 'By the nine!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'but never mind all that what brings you out this way': using 'But never mind all that. What brings you out this way?' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'ulfric stormcloak': using 'Ulfric Stormcloak' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'aggghh': using 'Aggghh!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'i m sorry': using 'I'm sorry...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'speak': using 'Speak' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'fus': using 'Fus!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'good': using 'Good...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'keep your distance': using 'Keep your distance.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'balgruuf': using 'Balgruuf' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'nord': using 'Nord' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'we re with you': using 'We're with you.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'laas': using 'Laas...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'go away': using 'Go away.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'shor s stone': using 'Shor's Stone' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'cough': using '*cough*' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'you re making a mistake': using 'You're making a mistake...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'report to alias fieldco': using 'Report to <Alias=FieldCO>' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'do nothing': using 'Do Nothing' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'close': using 'Close' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'speak to sabjorn': using 'Speak to Sabjorn' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'out of my way': using 'Out of my way!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'what the': using 'What the...?!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'what in the world': using 'What in the world?' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'never': using 'Never' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'not yet': using 'Not yet' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'i don t think so': using 'I don't think so.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'so be it': using 'So be it!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'so far so good': using 'So far, so good.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'by the gods': using 'By the gods...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'i m going to find you': using 'I'm going to find you.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'of course': using 'Of course!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'now get out': using 'Now get out.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'here we go': using 'Here we go...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'yield': using 'Yield' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'goodbye then': using 'Goodbye, then.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'kaan': using 'Kaan!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'is that so': using 'Is that so...?' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'delvin': using 'Delvin' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'so what s the plan': using 'So what's the plan?' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'cidhna mine': using 'Cidhna Mine' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'no thanks': using 'No Thanks' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'what do you want cat': using 'What do you want, cat?' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'a good death': using 'A Good Death' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'fire breath shout deals 25 more damage': using 'Fire Breath shout deals 25% more damage' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'veezara': using 'Veezara' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'precisely': using 'Precisely.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'woof': using 'Woof.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'i knew he was troubled but one of the thalmor i wish i could say i did not believe it thank you for telling me': using 'I knew he was troubled but one of the Thalmor? I wish I could say I did not believe it. Thank you for telling me.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'you can t hide forever': using 'You can't hide forever.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'here we go': using 'Here we go...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'speak to mallus maccius': using 'Speak to Mallus Maccius' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'ha found you': using 'Ha! Found you!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'yes': using 'Yes' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'imperial': using 'Imperial' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'next': using '(Next)' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'kill well and often': using 'Kill well. And often.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'right': using 'Right' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'i d like to rent a room global roomcost gold': using 'I'd like to rent a room. (<Global=RoomCost> gold)' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'sir': using 'Sir...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'i ll get you': using 'I'll... get you!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'thanks': using 'Thanks!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'gives bonus 10 critical hit chance vs dragons': using 'Gives bonus 10% critical hit chance vs. dragons' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'general tullius': using 'General Tullius' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'again': using 'Again!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'shhh': using 'Shhh.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'come on this way': using 'Come on, this way.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'yes grelod': using 'Yes, Grelod.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'leather armor': using 'Leather Armor' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'aha': using 'Aha!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'sibbi black briar': using 'Sibbi Black-Briar' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'harvest blood': using 'Harvest Blood' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'general tullius': using 'General Tullius' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'i don t have time for this': using 'I don't have time for this.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'while ethereal you recover health 25 faster': using 'While Ethereal, you recover health 25% faster' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'good luck out there': using 'Good luck out there.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'wait i know you': using 'Wait. I know you.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'unnff': using 'Unnff!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'is that the best you can do': using 'Is that... the best... you can do...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'wuld': using 'Wuld...' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'you mean me don t you': using 'You mean me, don't you.' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'this way come on': using 'This way, come on!' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'vex': using 'Vex' as lookup default
+[2026-12-14T21:30:05+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'let s go': using 'Let's go' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'dragonborn': using 'Dragonborn' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'gauldur': using 'Gauldur' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'no i don t': using 'No, I don't.' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'feim': using 'Feim...' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'od': using 'Od!' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'speak to maven black briar': using 'Speak to Maven Black-Briar' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'you ll pay for this': using 'You'll pay for this....' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'i surrender i surrender': using 'I surrender! I surrender!' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'sir': using 'Sir...' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'so': using 'So...' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'sir': using 'Sir...' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'yeah yeah': using 'Yeah yeah...' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'dragonborn': using 'Dragonborn' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'zun': using 'Zun!' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'damn you': using 'Damn you!' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'torolf': using 'Torolf' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'silence': using 'Silence' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'forget it i ll come back': using 'Forget it, I'll come back.' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'quest completed': using 'Quest completed' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'this way come on': using 'This way, come on!' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'karthwasten': using 'Karthwasten' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'you stagger 25 less and foes stagger 25 more': using 'You stagger 25% less and foes stagger 25% more' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'vokun': using 'Vokun' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'damage': using 'Damage' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'saffir': using 'Saffir' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'ivarstead': using 'Ivarstead' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'arch mage s quarters': using 'Arch Mage's Quarters' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'let s see here': using 'Let's see here....' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'strun': using 'Strun!' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'i see': using 'I see.' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'thank you': using 'Thank you.' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'vun': using 'Vun...' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'feim': using 'Feim...' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'that s it': using 'That's it...' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'woof': using '(woof)' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'i don t think i like where this is going': using 'I don't think I like where this is going...' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'vah': using 'Vah...' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'come on let s go': using 'Come on. Let's go.' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'right then': using 'Right, then.' as lookup default
+[2026-12-14T21:30:06+08:00] [WARNING] (glossary_manager.rebuild_lookup) Glossary normalized collision 'come with me': using 'Come with me.' as lookup default
+  RAG 20/104 (1s)
+  RAG 40/104 (1s)
+  RAG 60/104 (1s)
+  RAG 80/104 (1s)
+  RAG 100/104 (4s)
+RAG precompute done in 9s
+
+=== Model: deepseek-flash ===
+  [1/104] ABCD_Sigrid_sexlab_1Topic 1.05s :: 西格利，你今天看起来很漂亮。
+  [2/104] ABCD_Sigrid_sexlab_moneyTopic 1.06s :: 来，拿点钱给自己买点好东西。
+  [3/104] ABCD_Sigrid_sexlab_foodTopic 1.24s :: 西格利，你能给我做一份多汁的牛排吗？
+  [4/104] ABCD_Sigrid_sexlab_2Topic 1.47s :: 西格利，对不起，我从没想过要让你背着丈夫出轨。
+  [5/104] ABCD_Sigrid_sexlab_milkTopic 1.53s :: 我渴了，西格利，从你的奶子里挤点奶给我。
+  [6/104] TitsMilk 1.79s :: 奶子奶
+  [7/104] ABCD_Sigrid_sexlab_C 0.94s :: 嗯……谢谢……
+  [8/104] [0200085B] 0.52s :: 谢谢！
+  [9/104] [0200085E] 0.51s :: 为了你，什么都可以。
+  [10/104] ABCD_Sigrid_sexlab_b 1.25s :: 如果我刚才那话让你误会了，我很抱歉。
+  [11/104] ABCD_Sigrid_sexlab_d 1.35s :: 听着，我不想让你背着丈夫出轨还是怎样。
+  [12/104] [02000864] 0.72s :: 给你多汁的牛排。
+  [13/104] [02000861] 0.69s :: 我会照你说的做。
+  [14/104] [02000865] 0.8s :: 我喜欢为你做饭。
+  [15/104] [02000863] 1.55s :: 随你便吧。
+  [16/104] [02000866] 1.07s :: 给，直接从我的奶子来的。
+  [17/104] [02000867] 0.95s :: 我这熟女的奶子里涨满了奶水。
+  [18/104] [02000803] 0.43s :: 我真不敢相信自己居然真的在做这件事……
+  [19/104] [02000801] 1.13s :: 快点！随便挑个洞捅进去就是了！
+  [20/104] [02000D67] 1.28s :: 你知道的，我已经有主了，所以别打什么歪主意！
+  [21/104] [02000D6E] 1.32s :: 只要没整个插进去……就不算出轨。
+  [22/104] [02000805] 0.76s :: 我只是想看看你的鸡巴。我发誓我不会碰它！
+  [23/104] [02000807] 0.66s :: 我知道我不该这么做……可我就是抗拒不了你的鸡巴。
+  [24/104] [02000806] 0.76s :: 我知道我不该这么做，可它真他妈大。
+  [25/104] [02000809] 0.52s :: 我只舔你鸡巴的侧面，那不算出轨。
+  [26/104] [02000808] 1.15s :: 我不该这么做，可感觉实在太好了，停不下来。
+  [27/104] [02000804] 1.95s :: 我等不及要抓到你，把你弄到手了。
+  [28/104] [0200080A] 0.94s :: 如果出轨这么糟糕，为什么感觉这么好？
+  [29/104] [0200080C] 0.53s :: 我不是个坏妻子，对吧？
+  [30/104] [02000802] 2.29s :: 天啊，我真不该做这种事……可你又不是插在我里面……这不算真的出轨。
+  [31/104] [0200080B] 1.18s :: 只快速插进去一两次，不算出轨。
+  [32/104] [02000812] 0.74s :: 天哪，我真的要这么做了。
+  [33/104] [0200080D] 1.39s :: 没进去就不算出轨！
+  [34/104] [02000811] 1.06s :: 也许……也许只把龟头放进去？
+  [35/104] [0200080F] 1.56s :: 让你稍微碰碰我不算出轨。
+  [36/104] [0200080E] 1.69s :: 只要没越过我的嘴唇，就不算出轨。
+  [37/104] [02000814] 1.18s :: 只进去龟头，还有这事你绝对不许告诉我丈夫。
+  [38/104] [02000810] 2.32s :: 稍微吸你一下不算作弊。
+  [39/104] [02000818] 0.5s :: 你的鸡巴让我抗拒不了！
+  [40/104] [02000817] 1.81s :: 你先把我滑进哪个洞里？
+  [41/104] [02000815] 2.34s :: 这还不算出轨吧？
+  [42/104] [02000813] 2.5s :: 天哪，我从来不知道出轨能感觉这么好。
+  [43/104] [02000820] 0.94s :: 只要不射在里面，就不算出轨。
+  [44/104] [02000816] 2.5s :: 我们不会真的肏。我只会让你把龟头插进来，然后就那样用手撸你一会儿……
+  [45/104] [02000819] 2.0s :: 好吧，但只进去个头，行吗？不过你感觉真的很舒服，也许你就整根插进去一次也没关系吧。
+  [46/104] [02000821] 1.12s :: 求你了，龙裔……停下……不要……妈的……肏我！我是你的骚货！射进来吧！
+  [47/104] [02000825] 0.97s :: 你射进我身体里的精液，比我们整个婚姻里我丈夫射进来的还多。
+  [48/104] [02000824] 1.46s :: 嗯，也许……就一点点，很快就完……只是想感觉一下是什么滋味……但别进去。
+  [49/104] [02000823] 1.94s :: 只进龟头不算出轨。哦，妈的。全都插进来，但你要是敢告诉我丈夫试试！
+  [50/104] [02000828] 0.51s :: 快点……我丈夫马上就要回家了！
+  [51/104] [02000822] 2.55s :: 我不想出轨。所以你不能插进来。天啊！我好想让你进来……
+  [52/104] [02000827] 1.63s :: 只要我们不干那事，就不算出轨。
+  [53/104] [02000829] 1.25s :: 口交……不算出轨！
+  [54/104] [0200082D] 0.68s :: 别管我丈夫了，把那根大鸡巴给我。
+  [55/104] [0200082A] 1.64s :: 但我不会出轨什么的！我只会给你稍微按摩一下。
+  [56/104] [0200082E] 0.77s :: 别担心，你要是肏我屁眼，那不算出轨。
+  [57/104] [0200082B] 1.61s :: 但只进一点点头，我不想出轨。
+  [58/104] [02000826] 3.12s :: 只要不进去，就不算出轨……但我最想要的，莫过于感觉你滑进我里面。
+  [59/104] [0200082C] 1.52s :: 射进来吧，我们就假装我想要你的孩子。
+  [60/104] [02000831] 0.85s :: 我只是想看看那会是什么感觉。
+  [61/104] [0200082F] 1.14s :: 别担心，没进去也不算错。
+  [62/104] [02000830] 0.98s :: 我不能背叛我丈夫的信任，所以你能得到的就只有这些了。
+  [63/104] [02000832] 1.06s :: 我答应过我丈夫不会出轨。这已经是你能得到的极限了。
+  [64/104] [02000833] 0.82s :: 我太想要你的鸡巴了，下面都湿得滴水了……可那样就算出轨了……
+  [65/104] [02000834] 1.0s :: 我只给你口交，没什么大不了的。
+  [66/104] [02000835] 0.99s :: 我只会吸你鸡巴的龟头！
+  [67/104] [02000836] 0.95s :: 只有你答应不告诉他，我才会给你口交。
+  [68/104] [02000837] 0.94s :: 只要我不咽下去，就不算出轨。
+  [69/104] [02000838] 0.79s :: 如果我只是蹭蹭，那不算出轨！
+  [70/104] [0200083A] 0.62s :: 如果只是肛交，那就不算出轨，对吧？
+  [71/104] [0200083B] 0.55s :: 这只是一次友好的口交而已！
+  [72/104] [02000839] 1.29s :: 只要没插进去就不算出轨……可这让我湿透了。
+  [73/104] [0200083F] 0.85s :: 如果我只是舔舔卵蛋，那就不算出轨……
+  [74/104] [0200083C] 1.3s :: 稍微作弊一下没什么大不了的。
+  [75/104] [02000841] 0.77s :: 只要没进我嘴里就不算出轨。
+  [76/104] [0200083E] 1.63s :: 如果我能获得更强烈的性高潮，那就不算出轨。
+  [77/104] [0200083D] 1.81s :: 如果我不含它，就不算出轨。
+  [78/104] [02000842] 1.23s :: 只是碰我的阴蒂的话，不算出轨。
+  [79/104] [02000845] 0.72s :: 我就让你把它放进嘴里一点点，应该不算真出轨吧？
+  [80/104] [02000844] 1.3s :: 稍微感受一下你，不算出轨。
+  [81/104] [02000843] 1.44s :: 只要只是射在我身上，就不算出轨，对吧？
+  [82/104] [02000846] 0.93s :: 没关系，你可以射在里面，我丈夫永远不会知道。
+  [83/104] [02000848] 1.09s :: 只是用手撸罢了！我不把那算作出轨。
+  [84/104] [0200084B] 0.86s :: 我丈夫绝不能知道！
+  [85/104] [02000849] 1.42s :: 就只进去了一点点尖儿，这不算出轨吧！
+  [86/104] [0200084C] 0.87s :: 我丈夫说我的奶子是河木镇最漂亮的。我想知道你怎么看。
+  [87/104] [0200084A] 1.73s :: 让我把它贴着我的嘴唇蹭一蹭，这样你就能感觉到我有多湿。这不算出轨。
+  [88/104] [0200084D] 1.12s :: 我丈夫随时都会回来……快点射进我的屄里。
+  [89/104] [0200084F] 0.81s :: 这不算出轨！可天哪，它这么大这么硬！
+  [90/104] [0200084E] 1.22s :: 要是我就稍微揉揉它的话，我丈夫不会介意的。
+  [91/104] [02000850] 1.14s :: 当然，我绝不会出轨背叛我的丈夫。
+  [92/104] [02000840] 5.39s :: 只要我没全裸，就不算出轨。
+  [93/104] [02000851] 1.34s :: 我当然没有出轨……不过我很想……
+  [94/104] [02000853] 0.91s :: 请肏我，我丈夫永远不会知道。
+  [95/104] [02000855] 0.32s :: 这是我最后一次给你口交，好好享受吧。
+  [96/104] [02000854] 0.82s :: 谢天谢地，口交不算出轨。
+  [97/104] [02000852] 1.33s :: 天啊，我就是停不下来作弊。
+  [98/104] [02000D69] 0.41s :: 但我得承认，你可真是个男人，一个真正的男人！
+  [99/104] [02000D6B] 0.42s :: 你真帅……我能就这么盯着你看吗？
+  [100/104] [02000847] 4.79s :: 好大啊！尝一口不算作弊吧？
+  [101/104] [02000858] 0.93s :: 你不能肏我，我不想背叛丈夫出轨，他那么信任我。不，这样还行，继续，只是别插进去，哦天哪，这也太诱人了！
+  [102/104] [02000D6D] 0.89s :: 出轨？不！！我爱我丈夫！
+  [103/104] [02000856] 2.15s :: 这不算出轨！我只是想证明我能给你深喉。
+  [104/104] [02000857] 2.6s :: 我们不会干那事……我只想让它插在里面待一小会儿。
+Saved audit\compare_v3\deepseek-flash.json: 104/104 ok, wall 23.4s, tokens 198456
+
+=== Model: muse-ember-1.1-free ===
+  [1/104] ABCD_Sigrid_sexlab_foodTopic 2.58s :: 西格利，你能为我做一块多汁的牛排吗？
+  [2/104] ABCD_Sigrid_sexlab_1Topic 2.69s :: 你今天看起来很漂亮，西格利。
+  [3/104] ABCD_Sigrid_sexlab_milkTopic 4.26s :: 我渴了，西格利，给我点你奶子里的奶。
+  [4/104] TitsMilk 8.83s :: 奶子乳汁
+  [5/104] ABCD_Sigrid_sexlab_moneyTopic 9.06s :: 来，拿点钱，给自己买点好东西。
+  [6/104] ABCD_Sigrid_sexlab_b 6.85s :: 如果刚才的话听起来不对，我很抱歉。
+  [7/104] ABCD_Sigrid_sexlab_2Topic 10.35s :: 西格利，对不起，我从来没想过要让你背着你丈夫出轨。
+  [8/104] ABCD_Sigrid_sexlab_C 8.04s :: 嗯……谢谢……
+  [9/104] ABCD_Sigrid_sexlab_d 8.57s :: 听着，我不想让你对你丈夫出轨之类的。
+  [10/104] [0200085E] 3.93s :: 为了你，什么都可以。
+  [11/104] [02000864] 3.7s :: 这是给你的多汁牛排。
+  [12/104] [0200085B] 6.65s :: 谢谢！
+  [13/104] [02000865] 6.76s :: 我喜欢为你做饭。
+  [14/104] [02000866] 5.55s :: 给你，直接从我的奶子出来的。
+  [15/104] [02000D67] 3.08s :: 我已经有主了，你知道吗，所以别动什么歪心思！
+  [16/104] [02000863] 10.38s :: 你想怎样都行。
+  [17/104] [02000861] 7.76s :: 我会照你说的做。
+  [18/104] [02000803] 3.03s :: 我真不敢相信自己居然真的在做这件事……
+  [19/104] [02000805] 3.56s :: 我只是想看看你的鸡巴。我发誓，我不会碰它！
+  [20/104] [02000801] 7.92s :: 来吧！随便挑个洞就直接肏进去！
+  [21/104] [02000867] 12.99s :: 我的熟女奶子装满了奶水。
+  [22/104] [02000D6E] 10.33s :: 只要不完全进去……就不算出轨。
+  [23/104] [02000804] 10.44s :: 我迫不及待想抓住你。
+  [24/104] [02000802] 13.02s :: 天哪，我真的不该做这个……但又不是说你插进了我里面……这也不算真正的出轨。
+  [25/104] [02000806] 7.48s :: 我知道我不该这么做，但它他妈的实在太大了。
+  [26/104] [02000807] 8.58s :: 我知道我不该这么做……但我实在忍不住你的鸡巴。
+  [27/104] [02000809] 8.21s :: 我只会舔你鸡巴的侧面，那不算出轨。
+  [28/104] [02000808] 9.58s :: 我不应该这样做的，但感觉太舒服了，停不下来。
+  [29/104] [0200080A] 7.21s :: 如果出轨这么不好，为什么感觉这么好？
+  [30/104] [0200080C] 6.64s :: 我不是个坏妻子，对吧？
+  [31/104] [0200080B] 11.83s :: 如果只是很快地进去一两次，那就不算出轨。
+  [32/104] [0200080D] 8.41s :: 只要没进去，就不算出轨！
+  [33/104] [0200080E] 8.9s :: 如果没有过我的嘴唇，就不算出轨。
+  [34/104] [02000810] 9.26s :: 给你口交一下不算出轨。
+  [35/104] [0200080F] 12.24s :: 让你摸我一下不算出轨。
+  [36/104] [02000811] 8.94s :: 也许……也许就只把龟头放进去？
+  [37/104] [02000813] 9.64s :: 天啊，我从来不知道出轨能这么爽。
+  [38/104] [02000812] 10.89s :: 天哪，我真的在做这件事。
+  [39/104] [02000818] 4.75s :: 你有一根我无法抗拒的鸡巴！
+  [40/104] [02000815] 11.24s :: 这仍然不算出轨，对吧？
+  [41/104] [02000816] 11.44s :: 我们不会真的干那事。我只会让你把龟头插进来，然后我就用手给你撸一会儿……
+  [42/104] [02000817] 14.53s :: 你先把我插进哪个洞里？
+  [43/104] [02000822] 6.86s :: 我不想出轨。所以你不能插进我里面。哦，天哪！我好想让你插进我里面……
+  [44/104] [02000819] 13.23s :: 好吧，但只用龟头碰一下好吗？不过你给我的感觉真的很舒服，也许你就直接把鸡巴全部插进来，就一次也没关系。
+  [45/104] [02000814] 23.74s :: 只有龟头，千万别告诉我丈夫这件事。
+  [46/104] [02000820] 13.97s :: 只要你不内射进去，就不算出轨。
+  [47/104] [02000821] 14.45s :: 求你了龙裔……停下……不要……妈的……肏我！我是你的贱货！射到我里面来！
+  [48/104] [02000825] 9.22s :: 你射进我体内的精液，比我丈夫在我们整段婚姻里射的还要多。
+  [49/104] [02000824] 11.31s :: 嗯，也许吧……就一点点，快快的……就只是试试是什么感觉……但别进去。
+  [50/104] [02000823] 13.08s :: 只进个龟头就不算出轨。哦，操。全部插进来，但你敢告诉我老公试试！
+  [51/104] [02000828] 4.59s :: 快点……我老公马上就要回家了！
+  [52/104] [02000827] 7.69s :: 只要我们不干那事，就不算出轨。
+  [53/104] [02000826] 12.66s :: 只要它不插进我里面，就不算出轨……但我没有比感受你滑进我里面更渴望的事了。
+  [54/104] [02000829] 8.17s :: 口交……不算出轨！
+  [55/104] [0200082C] 8.3s :: 射在我里面，我们就假装我想要你的孩子。
+  [56/104] [0200082D] 9.59s :: 不用担心我丈夫，直接把那根大鸡巴给我。
+  [57/104] [0200082E] 8.42s :: 别担心，如果你肏我屁眼，就不算出轨。
+  [58/104] [0200082B] 12.92s :: 但只能进个龟头，我不想出轨。
+  [59/104] [0200082A] 13.4s :: 但我不会出轨什么的！我只是给你做个小小的按摩。
+  [60/104] [0200082F] 5.66s :: 别担心，如果进不去也没关系。
+  [61/104] [02000830] 8.45s :: 我不能背叛我丈夫对我的信任，所以你只能得到这些。
+  [62/104] [02000831] 8.17s :: 我只是想知道那会是什么感觉。
+  [63/104] [02000834] 8.78s :: 我只会给你口交，没什么大不了的。
+  [64/104] [02000832] 9.59s :: 我答应过我丈夫不会出轨。这就是你能得到的最多了。
+  [65/104] [02000835] 10.55s :: 我只吸你鸡巴的龟头！
+  [66/104] [02000833] 11.91s :: 我太想要你的鸡巴了，都湿得直滴水了……但那样就是出轨了……
+  [67/104] [02000836] 8.18s :: 只有你答应不告诉他，我才会吸你的鸡巴。
+  [68/104] [02000837] 9.46s :: 如果我不吞下去，就不算出轨。
+  [69/104] [02000839] 11.07s :: 如果不插进来就不算出轨……但这让我湿透了。
+  [70/104] [0200083B] 9.1s :: 这只是一次友好的口交！
+  [71/104] [0200083A] 11.15s :: 如果只是肛交的话，我这就不算出轨了，对吧？
+  [72/104] [0200083D] 11.46s :: 要是我不给他口交，就不算出轨。
+  [73/104] [0200083E] 9.16s :: 如果我的性高潮更强烈，就不算出轨。
+  [74/104] [0200083C] 15.81s :: 稍微作点弊，没什么大不了的。
+  [75/104] [02000840] 8.78s :: 如果我不是完全赤裸，就不算出轨。
+  [76/104] [02000838] 22.99s :: 如果我只是蹭来蹭去，那就不算出轨！
+  [77/104] [0200083F] 11.19s :: 我要是只是舔舔卵蛋，就不算出轨……
+  [78/104] [02000843] 6.67s :: 你只是射在我身上，就不算出轨，对吧？
+  [79/104] [02000846] 7.7s :: 没关系的，你可以射进我里面，我丈夫永远都不会知道。
+  [80/104] [02000842] 10.59s :: 如果只是碰到我的阴蒂，那就不是出轨。
+  [81/104] [02000844] 9.78s :: 稍微摸你一下不算出轨。
+  [82/104] [02000841] 13.21s :: 只要不在我嘴里，就不算出轨。
+  [83/104] [02000845] 13.89s :: 如果我只是让你把鸡巴放进我嘴里一点点，就不算真的出轨了，对吧？
+  [84/104] [02000848] 8.11s :: 不过就是个手活而已！我不认为那算出轨。
+  [85/104] [0200084B] 7.1s :: 我的丈夫永远都不能知道！
+  [86/104] [0200084C] 8.32s :: 我丈夫说我的奶子在河木镇是最好的。我想知道你怎么看。
+  [87/104] [0200084D] 7.21s :: 我老公马上就要回家了……快点，射进我的屄里。
+  [88/104] [02000847] 18.74s :: 好大啊！尝一口不算作弊吧？
+  [89/104] [02000849] 17.29s :: 才只进去个尖而已，又不是我在出轨！
+  [90/104] [0200084A] 18.75s :: 让我只用它蹭蹭我的阴唇，这样你就能感觉到我有多湿了。那不算出轨。
+  [91/104] [02000852] 5.76s :: 我的天啊，我就是停不下来出轨。
+  [92/104] [02000850] 8.17s :: 当然，我永远不会对我的丈夫出轨。
+  [93/104] [0200084E] 17.61s :: 我丈夫不会介意我只是稍微揉它一下。
+  [94/104] [02000853] 9.09s :: 请肏我，我丈夫永远都不会知道。
+  [95/104] [02000851] 14.24s :: 我当然没有出轨……但我有点想出轨……
+  [96/104] [02000855] 7.29s :: 这是我最后一次给你口交，好好享受吧。
+  [97/104] [0200084F] 16.73s :: 不是出轨！但哦，我的天，它好大好硬！
+  [98/104] [02000854] 10.12s :: 谢天谢地，口交不算出轨。
+  [99/104] [02000D6D] 3.38s :: 出轨？不！！我爱我丈夫！
+  [100/104] [02000D6B] 7.31s :: 你好帅……我可以就这样盯着你看吗？
+  [101/104] [02000D69] 9.15s :: 但我不得不承认，你真是个男人，一个真正的男人！
+  [102/104] [02000858] 10.43s :: 你不能肏我，我不想对我丈夫出轨，他那么信任我。不，这样可以，继续吧，只是别插进来，天啊，这太诱人了！
+  [103/104] [02000856] 15.92s :: 这不是出轨！我只是想证明我能给你深喉。
+  [104/104] [02000857] 13.76s :: 我们不会干那事……我只是想感觉到它在里面待一秒。
+Saved audit\compare_v3\muse-ember-1.1-free.json: 104/104 ok, wall 172.5s, tokens 410921
+
+=== Model: glm-5.3 ===
+  [1/104] ABCD_Sigrid_sexlab_moneyTopic 9.24s :: 喏，拿点钱去给自己买点好东西吧。
+  [2/104] ABCD_Sigrid_sexlab_1Topic 10.95s :: 你今天真漂亮，西格利。
+  [3/104] ABCD_Sigrid_sexlab_foodTopic 12.67s :: 西格利，能给我做一块多汁的牛排吗？
+  [4/104] ABCD_Sigrid_sexlab_milkTopic 13.49s :: 我渴了，西格利，给我点你奶子里的奶喝。
+  [5/104] ABCD_Sigrid_sexlab_C 6.77s :: 嗯……谢谢……
+  [6/104] ABCD_Sigrid_sexlab_2Topic 17.8s :: 西格利，对不起，我从来没想过要让你背着你丈夫出轨。
+  [7/104] ABCD_Sigrid_sexlab_b 9.56s :: 抱歉，如果刚才说得让人误会了。
+  [8/104] [0200085B] 7.71s :: 谢谢！
+  [9/104] TitsMilk 21.29s :: 奶子奶水
+  [10/104] [02000865] 2.16s :: 我喜欢给你做饭。
+  [11/104] [0200085E] 10.89s :: 为了你，什么都行。
+  [12/104] [02000861] 8.08s :: 我会照你说的做。
+  [13/104] ABCD_Sigrid_sexlab_d 17.19s :: 听着，我并不想让你出轨、对不起你老公什么的。
+  [14/104] [02000864] 11.53s :: 给你多汁的牛排。
+  [15/104] [02000863] 14.99s :: 你想怎样都行。
+  [16/104] [02000866] 12.41s :: 来，直接从我奶子里出来的。
+  [17/104] [02000D67] 9.15s :: 我可是有主的人，你知道吧，所以别打什么歪主意！
+  [18/104] [02000801] 9.38s :: 来吧！随便挑个洞直接插进去！
+  [19/104] [02000D6E] 13.0s :: 只要不整根插进去……就不算出轨。
+  [20/104] [02000804] 4.34s :: 我等不及要把手放到你身上了。
+  [21/104] [02000805] 5.6s :: 我只是想看看你的鸡巴。我发誓我不会碰它！
+  [22/104] [02000803] 10.26s :: 真不敢相信我居然真的在做这种事……
+  [23/104] [02000867] 19.94s :: 我这熟女奶子里装满了奶水。
+  [24/104] [02000807] 5.71s :: 我知道我不该这么做……可我就是抵挡不住你的鸡巴。
+  [25/104] [0200080A] 8.71s :: 要是出轨这么坏，为什么感觉这么爽？
+  [26/104] [02000808] 12.76s :: 我不该这么做的，可这感觉太爽了，根本停不下来。
+  [27/104] [0200080B] 9.79s :: 如果只是很快地插进去一两次，那不算出轨。
+  [28/104] [02000806] 17.2s :: 我知道我不该这么做，可它真他妈的大。
+  [29/104] [0200080C] 11.67s :: 我不是个坏妻子，对吧？
+  [30/104] [0200080F] 12.45s :: 让你稍微摸摸我，又不算出轨。
+  [31/104] [0200080E] 14.66s :: 只要不越过我的嘴唇，就不算出轨。
+  [32/104] [0200080D] 15.13s :: 没插进去就不算出轨！
+  [33/104] [02000802] 43.16s :: 天哪，我真不该这么做……但反正你也不在我里面……这算不上真的出轨。
+  [34/104] [02000810] 10.03s :: 给你含一下又不算出轨。
+  [35/104] [02000809] 34.82s :: 我就只舔你鸡巴的侧面，这可不算出轨。
+  [36/104] [02000812] 10.56s :: 天哪，我真的在做了。
+  [37/104] [02000813] 12.88s :: 天哪，我从来不知道出轨能这么爽。
+  [38/104] [02000814] 13.84s :: 只能放个头，而且这事你永远别告诉我老公。
+  [39/104] [02000815] 11.82s :: 这样还不算出轨，对吧？
+  [40/104] [02000818] 5.77s :: 你这根鸡巴我根本无法抗拒！
+  [41/104] [02000811] 21.42s :: 要不……要不就只放个头进去？
+  [42/104] [02000817] 16.74s :: 你打算先把我插进哪个洞里？
+  [43/104] [02000820] 9.56s :: 只要不射进去，就不算出轨。
+  [44/104] [02000816] 29.83s :: 我们不会真的肏的。我只让你把龟头放进来，然后就先用手给你撸一会儿……
+  [45/104] [02000822] 19.12s :: 我不想出轨。所以你不能插进来。天哪！我好想要你进来……
+  [46/104] [02000824] 11.02s :: 那个……也许……就稍微来一下，很快就好……就想看看是什么感觉……但别进去。
+  [47/104] [02000825] 4.93s :: 你射进我体内的精液，比我丈夫在我们整个婚姻里加起来还多。
+  [48/104] [02000819] 29.46s :: 好吧，不过只能放个头，好吗？但你的感觉真的很舒服，说不定你整根插进来，就这一次，也可以。
+  [49/104] [02000823] 19.02s :: 就放个头，这不算出轨。哦操。整根都插进来，但你敢告诉我老公试试！
+  [50/104] [02000828] 3.91s :: 快点……我老公马上就要回来了！
+  [51/104] [02000821] 30.92s :: 求求你，龙裔……停下……别……妈的……肏我！我是你的骚货！射到我里面来！
+  [52/104] [0200082A] 7.87s :: 不过我不会出轨什么的！只是给你稍微按摩一下而已。
+  [53/104] [02000826] 19.63s :: 只要不插进来就不算出轨……可我最想要的，莫过于感受你滑进我体内。
+  [54/104] [0200082B] 11.26s :: 但只能放个龟头进去，我不想出轨。
+  [55/104] [02000827] 21.68s :: 只要我们不干那事，就不算出轨。
+  [56/104] [0200082C] 10.84s :: 射进来，我们就假装我想要你的孩子。
+  [57/104] [0200082F] 5.45s :: 别担心，只要不进去就不算错。
+  [58/104] [02000829] 17.75s :: 口交……又不算出轨！
+  [59/104] [0200082E] 8.26s :: 别担心，你要是肏我屁股，那就不算出轨。
+  [60/104] [02000830] 6.0s :: 我不能背叛我丈夫的信任，所以你能得到的就只有这些。
+  [61/104] [02000831] 4.24s :: 我只是想看看那会是什么感觉。
+  [62/104] [0200082D] 14.95s :: 不用担心我老公，只管把那根大鸡巴给我。
+  [63/104] [02000832] 9.0s :: 我答应过我丈夫不会出轨。这就是你能得到的极限了。
+  [64/104] [02000835] 6.36s :: 我只含你鸡巴的龟头！
+  [65/104] [02000833] 8.6s :: 我太想要你的鸡巴了，想得自己都湿得流水……可那样就是出轨了……
+  [66/104] [02000834] 7.62s :: 我只给你口交而已，没什么大不了的。
+  [67/104] [02000837] 12.07s :: 只要我不吞下去，就不算出轨。
+  [68/104] [02000836] 15.78s :: 只要你保证不告诉他，我就给你含屌。
+  [69/104] [02000838] 12.47s :: 如果我只是在刷经验，那就不算作弊！
+  [70/104] [0200083A] 14.13s :: 只是肛交的话就不算出轨，对吧？
+  [71/104] [0200083B] 15.07s :: 这只是友好的口交而已！
+  [72/104] [02000839] 22.31s :: 只要没插进去就不算出轨……可它把我弄得湿透了。
+  [73/104] [0200083D] 15.04s :: 只要不用嘴含它，就不算出轨。
+  [74/104] [02000842] 3.98s :: 只碰碰我的阴蒂的话，那可不算出轨。
+  [75/104] [02000841] 8.64s :: 只要没进我嘴里，就不算出轨。
+  [76/104] [0200083E] 19.06s :: 只要我高潮更强烈，那就不算出轨。
+  [77/104] [02000840] 18.09s :: 只要我没全裸，就不算出轨。
+  [78/104] [02000843] 8.39s :: 就只是射在我身上而已，那不算出轨，对吧？
+  [79/104] [02000844] 7.63s :: 只是稍微摸摸你，这不算出轨。
+  [80/104] [0200083F] 25.51s :: 我要是只舔舔卵蛋，那就不算出轨……
+  [81/104] [02000845] 13.41s :: 只是让你放进我嘴里一点点，这不算真的出轨，对吧？
+  [82/104] [02000846] 10.74s :: 没关系，你可以射进来，我老公永远不会知道的。
+  [83/104] [0200083C] 37.14s :: 稍微出个轨没什么大不了的。
+  [84/104] [0200084B] 3.12s :: 我丈夫绝不能知道！
+  [85/104] [02000848] 13.77s :: 不过是手活而已！我不觉得这算出轨。
+  [86/104] [0200084C] 8.3s :: 我丈夫说我的奶子是河木镇里最好的。我想知道你是怎么想的。
+  [87/104] [02000849] 16.25s :: 就只放个龟头进去而已，我又没出轨！
+  [88/104] [02000847] 18.96s :: 好大啊！就尝一口不算出轨吧？
+  [89/104] [0200084A] 14.95s :: 让我拿它在唇上蹭一蹭，好让你感受一下我有多湿。这可不算出轨。
+  [90/104] [0200084F] 6.56s :: 这不算出轨！可是天哪，又大又硬！
+  [91/104] [0200084D] 14.41s :: 我老公随时都会到家……快点，射进我的屄里来。
+  [92/104] [02000853] 5.9s :: 求你肏我，我老公永远不会知道的。
+  [93/104] [02000851] 10.82s :: 我当然没有出轨……可我确实有点忍不住想……
+  [94/104] [02000850] 13.24s :: 我当然绝不会出轨背叛我丈夫。
+  [95/104] [02000855] 3.39s :: 这是我最后一次给你口交了，好好享受吧。
+  [96/104] [0200084E] 20.29s :: 要是我只是稍微蹭蹭它，我老公是不会介意的。
+  [97/104] [02000854] 10.91s :: 谢天谢地，口交不算出轨。
+  [98/104] [02000D6B] 2.57s :: 你好帅……我能就这么盯着你看吗？
+  [99/104] [02000856] 8.97s :: 这不算出轨！我只是想证明我能给你深喉。
+  [100/104] [02000852] 19.26s :: 天哪，我就是忍不住出轨。
+  [101/104] [02000D69] 8.91s :: 不过我得承认，你真是个男人，一个真正的男人！
+  [102/104] [02000D6D] 8.32s :: 出轨？不！！我爱我的丈夫！
+  [103/104] [02000858] 23.17s :: 你不能肏我，我不想背着老公出轨，他那么信任我。不，这样没问题，继续，只是别插进来，天哪，这也太诱人了！
+  [104/104] [02000857] 27.89s :: 我们不干那事……我只是想感受一下它在里面的感觉，就一会儿。
+Saved audit\compare_v3\glm-5.3.json: 104/104 ok, wall 242.6s, tokens 256020
+
+Side-by-side review: audit\compare_v3\side_by_side.md

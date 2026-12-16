@@ -390,10 +390,14 @@ class Translator:
                 "keyword_circuit_local", "keyword_failure_local",
             }:
                 route = result["keyword_debug"]["result_source"]
+            elif not result["keywords"]:
+                route = "no_keywords"
+                result["matched_terms"] = {}
+                result["reference_terms"] = {}
             else:
                 route = "keyword_lexical_fallback" if lexical_only else "semantic_fallback"
                 result["required_candidates"] = frozenset(result["matched_terms"])
-                if result["keywords"] and not (lexical_only and result["keywords"] == keywords):
+                if not (lexical_only and result["keywords"] == keywords):
                     # Keyword recall can add evidence, but must not displace local hits.
                     retrieved = {}
                     self._recall_rag_terms(text, retrieved, result["keywords"], log_callback, local=lexical_only)

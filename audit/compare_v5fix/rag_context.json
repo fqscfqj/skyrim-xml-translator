@@ -1,0 +1,24 @@
+[
+ {
+  "edid": "[0200083C]",
+  "source": "It's not a big deal to cheat a little.",
+  "matched_terms": {},
+  "reference_terms": {
+   "big light thing": "大型光",
+   "Big Laborer": "高大的劳工"
+  },
+  "keywords": []
+ },
+ {
+  "edid": "[02000847]",
+  "source": "It's so big! One taste isn't cheating right?",
+  "matched_terms": {},
+  "reference_terms": {
+   "big light thing": "大型光",
+   "Big Laborer": "高大的劳工",
+   "It's All In The Taste": "口味至上",
+   "The Taste of Death": "死亡之味"
+  },
+  "keywords": []
+ }
+]

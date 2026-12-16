@@ -1,0 +1,80 @@
+{
+ "model": "glm-5.3",
+ "tag": "smoke",
+ "prompts_dir": "live",
+ "wall_seconds": 13.9,
+ "usage": {
+  "total_requests": 3,
+  "total_prompt_tokens": 4428,
+  "total_completion_tokens": 1181,
+  "total_cached_prompt_tokens": 0,
+  "cache_usage_reports": 3,
+  "cache_reported_prompt_tokens": 4428,
+  "prompt_cache_hit_rate": 0.0,
+  "total_tokens": 5609,
+  "estimated_cost_usd": 0.0,
+  "by_operation": {
+   "translate": {
+    "requests": 3,
+    "prompt_tokens": 4428,
+    "cached_prompt_tokens": 0,
+    "completion_tokens": 1181,
+    "cost": 0.0,
+    "cache_usage_reports": 3,
+    "cache_reported_prompt_tokens": 4428,
+    "prompt_cache_hit_rate": 0.0
+   }
+  },
+  "by_model": {
+   "glm-5.3": {
+    "requests": 3,
+    "prompt_tokens": 4428,
+    "cached_prompt_tokens": 0,
+    "completion_tokens": 1181,
+    "cost": 0.0,
+    "cache_usage_reports": 3,
+    "cache_reported_prompt_tokens": 4428,
+    "prompt_cache_hit_rate": 0.0
+   }
+  },
+  "counters": {
+   "translate_api_attempts": 3,
+   "prompt_cache_usage_reports": 3
+  }
+ },
+ "results": [
+  {
+   "idx": 0,
+   "edid": "TitsMilk",
+   "rec": "ALCH:FULL",
+   "source": "TitsMilk",
+   "existing_dest": "奶子奶",
+   "translation": "奶子奶水",
+   "status": "success",
+   "details": "",
+   "elapsed": 12.12
+  },
+  {
+   "idx": 1,
+   "edid": "ABCD_Sigrid_sexlab_moneyTopic",
+   "rec": "DIAL:FULL",
+   "source": "Here, take some money to buy something nice for yourself.",
+   "existing_dest": "给，拿点钱去给自己买点好东西吧。",
+   "translation": "喏，拿点钱去给自己买点好东西吧。",
+   "status": "success",
+   "details": "",
+   "elapsed": 8.99
+  },
+  {
+   "idx": 2,
+   "edid": "ABCD_Sigrid_sexlab_foodTopic",
+   "rec": "DIAL:FULL",
+   "source": "Can you cook a juicy steak for me Sigrid?",
+   "existing_dest": "西格利，你能给我煎一块多汁的牛排吗？",
+   "translation": "西格利，能给我做一块多汁的牛排吗？",
+   "status": "success",
+   "details": "",
+   "elapsed": 13.86
+  }
+ ]
+}

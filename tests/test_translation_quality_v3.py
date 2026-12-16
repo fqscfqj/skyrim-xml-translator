@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import numpy as np
 
+from src.cache.lru_cache import LRUCache
 from src.cache.translation_cache import TranslationCache
 from src.config.manager import ConfigManager
 from src.llm.client import LLMClient, ResponseTruncatedError
@@ -1123,6 +1124,132 @@ class LocalKeywordPathTests(unittest.TestCase):
                 for _text, debug in results:
                     self.assertEqual(entries, debug["reference_terms"])
                     self.assertEqual({}, debug["matched_terms"])
+
+    def test_empty_model_keywords_translate_without_local_glossary_or_retry(self):
+        source = "We passed Whiterun at dawn."
+        expected = "我们黎明时经过雪漫。"
+        terms = {"Whiterun": "雪漫城"}
+        references = {"Whiterun Hold": "雪漫领"}
+        search_debug = [{"query": "Whiterun", "selected_terms": list(terms),
+                         "reference_candidates": list(references)}]
+        for index_ready in (False, True):
+            for result_source in ("primary_llm", "fallback_llm", "cache", "no_keywords"):
+                with self.subTest(index_ready=index_ready, result_source=result_source):
+                    config = _FakeConfig({("llm_search", "model"): "keyword-model"})
+                    rag = _FakeRAG(
+                        config, glossary={**terms, **references}, terms=terms,
+                        rich_meta={"Whiterun": {"domain": "location"}},
+                        search_debug=search_debug,
+                    )
+                    rag.get_vector_index_status = lambda: SimpleNamespace(is_ready=index_ready)
+                    llm = _ScriptedLLM([json.dumps({"translation": expected})])
+                    translator = _make_translator(llm, rag=rag)
+                    with patch.object(rag, "extract_keywords", return_value=([], {
+                            "result_source": result_source, "final_keywords": [],
+                    })) as extract:
+                        translation, debug = translator.translate_text(
+                            source, max_retries=0, return_debug_info=True)
+                    self.assertEqual(expected, translation)
+                    extract.assert_called_once()
+                    self.assertEqual(1, len(rag.search_calls))
+                    self.assertEqual(1, llm.calls)
+                    self.assertEqual([], debug["keywords"])
+                    self.assertEqual(result_source, debug["keyword_extraction"]["result_source"])
+                    self.assertEqual("no_keywords", debug["keyword_extraction"]["retrieval_route"])
+                    self.assertEqual({}, debug["matched_terms"])
+                    self.assertEqual({}, debug["reference_terms"])
+                    self.assertEqual({}, debug["glossary_decisions"])
+                    self.assertEqual({}, debug["required_terms"])
+                    self.assertEqual("", debug["glossary_context"])
+                    self.assertEqual(search_debug, debug["search_results"])
+                    plain_system, plain_user = translator._prompt_builder.build(
+                        source, {}, prebuilt_glossary_context="")
+                    self.assertEqual(plain_system, llm.messages_seen[0][0]["content"])
+                    self.assertEqual(plain_user, llm.messages_seen[0][-1]["content"])
+
+    def test_empty_keyword_cache_keeps_debug_preview_without_glossary(self):
+        config = _FakeConfig({("llm_search", "model"): "keyword-model"})
+        entries = {"Thane of the Pale": "苍原武卫", "Thane of Falkreath": "佛克瑞斯武卫"}
+        rag = _LocalExtractionRAG(config, entries)
+        source = "On guard, Thane."
+        rag._keyword_extractor._cache = LRUCache()
+        rag.extract_keywords = rag._keyword_extractor.extract
+        translator = _make_translator(_ScriptedLLM([]), rag=rag)
+        with patch.object(rag._keyword_extractor, "llm_client") as client:
+            client.chat_completion_search.return_value = "[]"
+            first = translator.get_rag_debug_info(source)
+            second = translator.get_rag_debug_info(source)
+            client.chat_completion_search.assert_called_once()
+        self.assertEqual("primary_llm", first["keyword_extraction"]["result_source"])
+        self.assertEqual("cache", second["keyword_extraction"]["result_source"])
+        self.assertTrue(second["keyword_extraction"]["cache_hit"])
+        for debug in (first, second):
+            self.assertEqual([], debug["keywords"])
+            self.assertEqual("no_keywords", debug["keyword_extraction"]["retrieval_route"])
+            self.assertEqual({}, debug["reference_terms"])
+            self.assertEqual({}, debug["glossary_decisions"])
+            self.assertEqual("", debug["glossary_context"])
+            self.assertNotIn("<<<GLOSSARY_DATA>>>", debug["user_prompt"])
+            self.assertNotIn("苍原武卫", debug["user_prompt"])
+        self.assertEqual([["Thane"], ["Thane"]], rag.search_calls)
+        self.assertEqual(first["user_prompt"], second["user_prompt"])
+
+    def test_mixed_batch_and_fallback_keep_empty_keywords_per_item(self):
+        sources = ["We passed Whiterun at dawn.", "We reached Windhelm at dusk."]
+        translations = ["我们黎明时经过雪漫。", "我们黄昏时抵达风盔城。"]
+        terms = {"Whiterun": "雪漫城", "Windhelm": "风盔城"}
+        for fallback in (False, True):
+            with self.subTest(fallback=fallback):
+                config = _FakeConfig({("llm_search", "model"): "keyword-model"})
+                rag = _LocalExtractionRAG(config, terms)
+                responses = [json.dumps({"translations": [
+                    {"id": 1, "translation": translations[1]},
+                    *([] if fallback else [{"id": 0, "translation": translations[0]}]),
+                ]})]
+                if fallback:
+                    responses.append(json.dumps({"translation": translations[0]}))
+                llm = _ScriptedLLM(responses)
+                translator = _make_translator(llm, rag=rag)
+
+                def extract(text, **kwargs):
+                    keywords = [] if text == sources[0] else ["Windhelm"]
+                    return keywords, {"result_source": "primary_llm", "final_keywords": keywords}
+
+                with patch.object(rag, "extract_keywords", side_effect=extract) as extract_mock:
+                    results = translator.translate_batch_texts(
+                        sources, max_retries=0, return_debug_info=True)
+                self.assertEqual(translations, [item[0] for item in results])
+                self.assertEqual(2, extract_mock.call_count)
+                self.assertEqual(2 if fallback else 1, llm.calls)
+                empty, matched = [item[1] for item in results]
+                self.assertEqual("no_keywords", empty["keyword_extraction"]["retrieval_route"])
+                self.assertEqual({}, empty["matched_terms"])
+                self.assertEqual({}, empty["glossary_decisions"])
+                self.assertEqual("", empty["glossary_context"])
+                self.assertEqual({"Windhelm": "风盔城"}, matched["matched_terms"])
+                self.assertIn("Windhelm -> 风盔城", matched["glossary_context"])
+                batch_prompt = llm.messages_seen[0][-1]["content"]
+                self.assertNotIn("Whiterun ->", batch_prompt)
+                self.assertIn("Windhelm -> 风盔城", batch_prompt)
+                if fallback:
+                    fallback_prompt = llm.messages_seen[1][-1]["content"]
+                    self.assertNotIn("<<<GLOSSARY_DATA>>>", fallback_prompt)
+                    self.assertNotIn("雪漫城", fallback_prompt)
+
+    def test_keyword_model_failure_preserves_local_glossary(self):
+        for circuit_open in (False, True):
+            with self.subTest(circuit_open=circuit_open):
+                config = _FakeConfig({("llm_search", "model"): "keyword-model"})
+                rag = _LocalExtractionRAG(config, {"Whiterun": "雪漫城"})
+                translator = _make_translator(_ScriptedLLM([]), rag=rag)
+                if circuit_open:
+                    translator._keyword_circuit_open_until = time.time() + 60
+                with patch.object(rag, "extract_keywords", side_effect=TimeoutError("unavailable")) as extract:
+                    result = translator._run_rag_phase("We passed Whiterun at dawn.")
+                self.assertEqual(0 if circuit_open else 1, extract.call_count)
+                self.assertEqual({"Whiterun": "雪漫城"}, result["matched_terms"])
+                self.assertEqual("keyword_circuit_local" if circuit_open else "keyword_failure_local",
+                                 result["keyword_debug"]["retrieval_route"])
 
     def test_ready_index_preserves_required_terms_only_from_local_evidence(self):
         config = _FakeConfig({("llm_search", "model"): "keyword-model"})

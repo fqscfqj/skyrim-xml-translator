@@ -1,0 +1,30 @@
+[
+ {
+  "edid": "TitsMilk",
+  "source": "TitsMilk",
+  "matched_terms": {},
+  "reference_terms": {},
+  "keywords": []
+ },
+ {
+  "edid": "ABCD_Sigrid_sexlab_moneyTopic",
+  "source": "Here, take some money to buy something nice for yourself.",
+  "matched_terms": {},
+  "reference_terms": {},
+  "keywords": []
+ },
+ {
+  "edid": "ABCD_Sigrid_sexlab_foodTopic",
+  "source": "Can you cook a juicy steak for me Sigrid?",
+  "matched_terms": {
+   "Sigrid": "西格利"
+  },
+  "reference_terms": {
+   "Alvor and Sigrid's House": "阿尔沃和西格利的家",
+   "Sigrid! We have company!": "西格利！家里来客人了！"
+  },
+  "keywords": [
+   "Sigrid"
+  ]
+ }
+]

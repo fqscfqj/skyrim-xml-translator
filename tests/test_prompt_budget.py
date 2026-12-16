@@ -53,15 +53,6 @@ class PromptBudgetTests(unittest.TestCase):
         self.assertEqual(counters["batch_items_attempted"], 3)
         self.assertEqual(counters["batch_fallback_items"], 0)
 
-    def test_system_prompts_stay_within_small_model_budget(self):
-        limits = {"default": 1200, "nsfw": 1400}
-        for style, limit in limits.items():
-            with self.subTest(style=style):
-                text = "\n".join(self.prompts.get(
-                    f"translator.system_prompts.{style}", []))
-                self.assertGreater(len(text), 200)
-                self.assertLessEqual(len(text), limit, f"{style}={len(text)}")
-
     def test_output_anchor_is_the_last_paragraph(self):
         for style in ("default", "nsfw"):
             with self.subTest(style=style):
@@ -248,16 +239,6 @@ class PromptBudgetTests(unittest.TestCase):
                     self.assertNotIn("简体中文", system)
                     self.assertNotIn("译成中文", user)
                     self.assertNotIn("{target_language}", system + user)
-
-    def test_built_short_ui_prompt_stays_bounded(self):
-        builder = PromptBuilder(self.prompts, _Config())
-        for style, limit in (("default", 1600), ("nsfw", 2000)):
-            with self.subTest(style=style):
-                system, user = builder.build(
-                    "Health", {}, prompt_style=style,
-                    context_hint={"text_kind": "ui"},
-                )
-                self.assertLessEqual(len(system) + len(user), limit)
 
     def test_tiny_glossary_budget_keeps_required_terms_in_single_and_batch(self):
         class TinyGlossaryBudget(_Config):

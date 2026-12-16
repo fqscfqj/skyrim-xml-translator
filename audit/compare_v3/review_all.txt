@@ -1,0 +1,416 @@
+[0] TitsMilk
+  DS: 奶子奶
+  MU: 奶子乳汁
+  GL: 奶子奶水
+[1] Here, take some money to buy something nice for yourself.
+  DS: 来，拿点钱给自己买点好东西。
+  MU: 来，拿点钱，给自己买点好东西。
+  GL: 喏，拿点钱去给自己买点好东西吧。
+[2] Can you cook a juicy steak for me Sigrid?
+  DS: 西格利，你能给我做一份多汁的牛排吗？
+  MU: 西格利，你能为我做一块多汁的牛排吗？
+  GL: 西格利，能给我做一块多汁的牛排吗？
+[3] I'm thirsty Sigrid, give me some milk from your tits.
+  DS: 我渴了，西格利，从你的奶子里挤点奶给我。
+  MU: 我渴了，西格利，给我点你奶子里的奶。
+  GL: 我渴了，西格利，给我点你奶子里的奶喝。
+[4] You look beautiful today Sigrid.
+  DS: 西格利，你今天看起来很漂亮。
+  MU: 你今天看起来很漂亮，西格利。
+  GL: 你今天真漂亮，西格利。
+[5] Sigrid, im sorry, it was never my intention to make you cheat on your husband.
+  DS: 西格利，对不起，我从没想过要让你背着丈夫出轨。
+  MU: 西格利，对不起，我从来没想过要让你背着你丈夫出轨。
+  GL: 西格利，对不起，我从来没想过要让你背着你丈夫出轨。
+[6] I'm sorry if that came across wrong.
+  DS: 如果我刚才那话让你误会了，我很抱歉。
+  MU: 如果刚才的话听起来不对，我很抱歉。
+  GL: 抱歉，如果刚才说得让人误会了。
+[7] Umm..thanks...
+  DS: 嗯……谢谢……
+  MU: 嗯……谢谢……
+  GL: 嗯……谢谢……
+[8] Look, I dont want to make you cheat at your husband or anything.
+  DS: 听着，我不想让你背着丈夫出轨还是怎样。
+  MU: 听着，我不想让你对你丈夫出轨之类的。
+  GL: 听着，我并不想让你出轨、对不起你老公什么的。
+[9] Thank you!
+  DS: 谢谢！
+  MU: 谢谢！
+  GL: 谢谢！
+[10] For you, anything.
+  DS: 为了你，什么都可以。
+  MU: 为了你，什么都可以。
+  GL: 为了你，什么都行。
+[11] Whatever you want.
+  DS: 随你便吧。
+  MU: 你想怎样都行。
+  GL: 你想怎样都行。
+[12] Juicy steak for you.
+  DS: 给你多汁的牛排。
+  MU: 这是给你的多汁牛排。
+  GL: 给你多汁的牛排。
+[13] I love cooking for you.
+  DS: 我喜欢为你做饭。
+  MU: 我喜欢为你做饭。
+  GL: 我喜欢给你做饭。
+[14] I will do as you say.
+  DS: 我会照你说的做。
+  MU: 我会照你说的做。
+  GL: 我会照你说的做。
+[15] There you go, straight from my tits.
+  DS: 给，直接从我的奶子来的。
+  MU: 给你，直接从我的奶子出来的。
+  GL: 来，直接从我奶子里出来的。
+[16] My milf tits are loaded with tits milk.
+  DS: 我这熟女的奶子里涨满了奶水。
+  MU: 我的熟女奶子装满了奶水。
+  GL: 我这熟女奶子里装满了奶水。
+[17] I'm spoken for you know, so don't get any ideas!
+  DS: 你知道的，我已经有主了，所以别打什么歪主意！
+  MU: 我已经有主了，你知道吗，所以别动什么歪心思！
+  GL: 我可是有主的人，你知道吧，所以别打什么歪主意！
+[18] As long as it doesn't go all the way in...not cheating.
+  DS: 只要没整个插进去……就不算出轨。
+  MU: 只要不完全进去……就不算出轨。
+  GL: 只要不整根插进去……就不算出轨。
+[19] Come on! Just pick a hole and ram it in!
+  DS: 快点！随便挑个洞捅进去就是了！
+  MU: 来吧！随便挑个洞就直接肏进去！
+  GL: 来吧！随便挑个洞直接插进去！
+[20] God I really shouldnt be doing this...but it's not like you are inside me...it's not really cheating.
+  DS: 天啊，我真不该做这种事……可你又不是插在我里面……这不算真的出轨。
+  MU: 天哪，我真的不该做这个……但又不是说你插进了我里面……这也不算真正的出轨。
+  GL: 天哪，我真不该这么做……但反正你也不在我里面……这算不上真的出轨。
+[21] I can't believe i'm actually doing this...
+  DS: 我真不敢相信自己居然真的在做这件事……
+  MU: 我真不敢相信自己居然真的在做这件事……
+  GL: 真不敢相信我居然真的在做这种事……
+[22] I can't wait to get my hands on you.
+  DS: 我等不及要抓到你，把你弄到手了。
+  MU: 我迫不及待想抓住你。
+  GL: 我等不及要把手放到你身上了。
+[23] I just want to see your cock. I swear I won't touch it!
+  DS: 我只是想看看你的鸡巴。我发誓我不会碰它！
+  MU: 我只是想看看你的鸡巴。我发誓，我不会碰它！
+  GL: 我只是想看看你的鸡巴。我发誓我不会碰它！
+[24] I know I shouldn't be doing this, but it's so fucking big.
+  DS: 我知道我不该这么做，可它真他妈大。
+  MU: 我知道我不该这么做，但它他妈的实在太大了。
+  GL: 我知道我不该这么做，可它真他妈的大。
+[25] I know I shouldn't be doing this...but I just can't resist your cock.
+  DS: 我知道我不该这么做……可我就是抗拒不了你的鸡巴。
+  MU: 我知道我不该这么做……但我实在忍不住你的鸡巴。
+  GL: 我知道我不该这么做……可我就是抵挡不住你的鸡巴。
+[26] I shouldn't be doing this but it feels too good to stop.
+  DS: 我不该这么做，可感觉实在太好了，停不下来。
+  MU: 我不应该这样做的，但感觉太舒服了，停不下来。
+  GL: 我不该这么做的，可这感觉太爽了，根本停不下来。
+[27] I will only lick the SIDE of your dick, that's not cheating.
+  DS: 我只舔你鸡巴的侧面，那不算出轨。
+  MU: 我只会舔你鸡巴的侧面，那不算出轨。
+  GL: 我就只舔你鸡巴的侧面，这可不算出轨。
+[28] If cheating is so bad why does it feel so good?
+  DS: 如果出轨这么糟糕，为什么感觉这么好？
+  MU: 如果出轨这么不好，为什么感觉这么好？
+  GL: 要是出轨这么坏，为什么感觉这么爽？
+[29] If it only goes in quickly one or two times, it's not cheating.
+  DS: 只快速插进去一两次，不算出轨。
+  MU: 如果只是很快地进去一两次，那就不算出轨。
+  GL: 如果只是很快地插进去一两次，那不算出轨。
+[30] I'm not a bad wife right?
+  DS: 我不是个坏妻子，对吧？
+  MU: 我不是个坏妻子，对吧？
+  GL: 我不是个坏妻子，对吧？
+[31] It's not cheating if it doesnt go in!
+  DS: 没进去就不算出轨！
+  MU: 只要没进去，就不算出轨！
+  GL: 没插进去就不算出轨！
+[32] It's not cheating if it doesnt go past my lips.
+  DS: 只要没越过我的嘴唇，就不算出轨。
+  MU: 如果没有过我的嘴唇，就不算出轨。
+  GL: 只要不越过我的嘴唇，就不算出轨。
+[33] It's not cheating to let you touch me a little.
+  DS: 让你稍微碰碰我不算出轨。
+  MU: 让你摸我一下不算出轨。
+  GL: 让你稍微摸摸我，又不算出轨。
+[34] It's not cheating to suck you a little.
+  DS: 稍微吸你一下不算作弊。
+  MU: 给你口交一下不算出轨。
+  GL: 给你含一下又不算出轨。
+[35] Maybe...maybe just put the tip in?
+  DS: 也许……也许只把龟头放进去？
+  MU: 也许……也许就只把龟头放进去？
+  GL: 要不……要不就只放个头进去？
+[36] Oh god I'm really doing this.
+  DS: 天哪，我真的要这么做了。
+  MU: 天哪，我真的在做这件事。
+  GL: 天哪，我真的在做了。
+[37] Oh god, I never knew cheating can feel this good.
+  DS: 天哪，我从来不知道出轨能感觉这么好。
+  MU: 天啊，我从来不知道出轨能这么爽。
+  GL: 天哪，我从来不知道出轨能这么爽。
+[38] Only the tip and don't you ever tell my husband about this.
+  DS: 只进去龟头，还有这事你绝对不许告诉我丈夫。
+  MU: 只有龟头，千万别告诉我丈夫这件事。
+  GL: 只能放个头，而且这事你永远别告诉我老公。
+[39] This is still not cheating right?
+  DS: 这还不算出轨吧？
+  MU: 这仍然不算出轨，对吧？
+  GL: 这样还不算出轨，对吧？
+[40] We won't REALLY fuck. I will only let you put the tip in and then I will just kind of stroke you off for a while...
+  DS: 我们不会真的肏。我只会让你把龟头插进来，然后就那样用手撸你一会儿……
+  MU: 我们不会真的干那事。我只会让你把龟头插进来，然后我就用手给你撸一会儿……
+  GL: 我们不会真的肏的。我只让你把龟头放进来，然后就先用手给你撸一会儿……
+[41] Which hole are you sliding me into first?
+  DS: 你先把我滑进哪个洞里？
+  MU: 你先把我插进哪个洞里？
+  GL: 你打算先把我插进哪个洞里？
+[42] You have a cock that I can't resist!
+  DS: 你的鸡巴让我抗拒不了！
+  MU: 你有一根我无法抗拒的鸡巴！
+  GL: 你这根鸡巴我根本无法抗拒！
+[43] Okay, but just the tip okay? You feel really nice though, maybe it would be okay if you just put it in all the way just once.
+  DS: 好吧，但只进去个头，行吗？不过你感觉真的很舒服，也许你就整根插进去一次也没关系吧。
+  MU: 好吧，但只用龟头碰一下好吗？不过你给我的感觉真的很舒服，也许你就直接把鸡巴全部插进来，就一次也没关系。
+  GL: 好吧，不过只能放个头，好吗？但你的感觉真的很舒服，说不定你整根插进来，就这一次，也可以。
+[44] It's not cheating if you dont come inside.
+  DS: 只要不射在里面，就不算出轨。
+  MU: 只要你不内射进去，就不算出轨。
+  GL: 只要不射进去，就不算出轨。
+[45] I don't want to cheat. So you can't put it in me. Oh god! I want you inside me so bad...
+  DS: 我不想出轨。所以你不能插进来。天啊！我好想让你进来……
+  MU: 我不想出轨。所以你不能插进我里面。哦，天哪！我好想让你插进我里面……
+  GL: 我不想出轨。所以你不能插进来。天哪！我好想要你进来……
+[46] Please Dragonborn...stop it...don't...shit...fuck me! I'm your slut! Come inside me!
+  DS: 求你了，龙裔……停下……不要……妈的……肏我！我是你的骚货！射进来吧！
+  MU: 求你了龙裔……停下……不要……妈的……肏我！我是你的贱货！射到我里面来！
+  GL: 求求你，龙裔……停下……别……妈的……肏我！我是你的骚货！射到我里面来！
+[47] Just the tip it's not cheating. Oh fuck. Push it all in but don't you dare tell my husband!
+  DS: 只进龟头不算出轨。哦，妈的。全都插进来，但你要是敢告诉我丈夫试试！
+  MU: 只进个龟头就不算出轨。哦，操。全部插进来，但你敢告诉我老公试试！
+  GL: 就放个头，这不算出轨。哦操。整根都插进来，但你敢告诉我老公试试！
+[48] Well maybe...just a little real quick...just to see how it feels...but dont go in.
+  DS: 嗯，也许……就一点点，很快就完……只是想感觉一下是什么滋味……但别进去。
+  MU: 嗯，也许吧……就一点点，快快的……就只是试试是什么感觉……但别进去。
+  GL: 那个……也许……就稍微来一下，很快就好……就想看看是什么感觉……但别进去。
+[49] You shot more cum into me than my husband in our entire marriage.
+  DS: 你射进我身体里的精液，比我们整个婚姻里我丈夫射进来的还多。
+  MU: 你射进我体内的精液，比我丈夫在我们整段婚姻里射的还要多。
+  GL: 你射进我体内的精液，比我丈夫在我们整个婚姻里加起来还多。
+[50] As long as it doesn't go in me it's not cheating...but there is nothing more I want than to feel you slide inside me.
+  DS: 只要不进去，就不算出轨……但我最想要的，莫过于感觉你滑进我里面。
+  MU: 只要它不插进我里面，就不算出轨……但我没有比感受你滑进我里面更渴望的事了。
+  GL: 只要不插进来就不算出轨……可我最想要的，莫过于感受你滑进我体内。
+[51] As long as we don't fuck it's not cheating.
+  DS: 只要我们不干那事，就不算出轨。
+  MU: 只要我们不干那事，就不算出轨。
+  GL: 只要我们不干那事，就不算出轨。
+[52] Be quick...my husband will be home soon!
+  DS: 快点……我丈夫马上就要回家了！
+  MU: 快点……我老公马上就要回家了！
+  GL: 快点……我老公马上就要回来了！
+[53] Blowjobs..aren't cheating!
+  DS: 口交……不算出轨！
+  MU: 口交……不算出轨！
+  GL: 口交……又不算出轨！
+[54] But I wont cheat or anything! I ll just give you a little massage.
+  DS: 但我不会出轨什么的！我只会给你稍微按摩一下。
+  MU: 但我不会出轨什么的！我只是给你做个小小的按摩。
+  GL: 不过我不会出轨什么的！只是给你稍微按摩一下而已。
+[55] But just the tip, I don't want to cheat.
+  DS: 但只进一点点头，我不想出轨。
+  MU: 但只能进个龟头，我不想出轨。
+  GL: 但只能放个龟头进去，我不想出轨。
+[56] Cum inside me, we'll pretend I want your baby.
+  DS: 射进来吧，我们就假装我想要你的孩子。
+  MU: 射在我里面，我们就假装我想要你的孩子。
+  GL: 射进来，我们就假装我想要你的孩子。
+[57] Don't worry about my husband, just give me that big cock.
+  DS: 别管我丈夫了，把那根大鸡巴给我。
+  MU: 不用担心我丈夫，直接把那根大鸡巴给我。
+  GL: 不用担心我老公，只管把那根大鸡巴给我。
+[58] Don't worry, if you fuck me anal it doesn't count as cheating.
+  DS: 别担心，你要是肏我屁眼，那不算出轨。
+  MU: 别担心，如果你肏我屁眼，就不算出轨。
+  GL: 别担心，你要是肏我屁股，那就不算出轨。
+[59] Dont worry, it's not wrong if it doesnt go in. 
+  DS: 别担心，没进去也不算错。
+  MU: 别担心，如果进不去也没关系。
+  GL: 别担心，只要不进去就不算错。
+[60] I can't betray my husband's trust so this is all you get.
+  DS: 我不能背叛我丈夫的信任，所以你能得到的就只有这些了。
+  MU: 我不能背叛我丈夫对我的信任，所以你只能得到这些。
+  GL: 我不能背叛我丈夫的信任，所以你能得到的就只有这些。
+[61] I just want to see what it would feel like.
+  DS: 我只是想看看那会是什么感觉。
+  MU: 我只是想知道那会是什么感觉。
+  GL: 我只是想看看那会是什么感觉。
+[62] I promised my husband i wouldn't cheat. This is the most you are going to get.
+  DS: 我答应过我丈夫不会出轨。这已经是你能得到的极限了。
+  MU: 我答应过我丈夫不会出轨。这就是你能得到的最多了。
+  GL: 我答应过我丈夫不会出轨。这就是你能得到的极限了。
+[63] I want your dick so bad that I am dripping wet...but that would be cheating...
+  DS: 我太想要你的鸡巴了，下面都湿得滴水了……可那样就算出轨了……
+  MU: 我太想要你的鸡巴了，都湿得直滴水了……但那样就是出轨了……
+  GL: 我太想要你的鸡巴了，想得自己都湿得流水……可那样就是出轨了……
+[64] I will only blow you, it's not a big deal.
+  DS: 我只给你口交，没什么大不了的。
+  MU: 我只会给你口交，没什么大不了的。
+  GL: 我只给你口交而已，没什么大不了的。
+[65] I will only suck the tip of your dick!
+  DS: 我只会吸你鸡巴的龟头！
+  MU: 我只吸你鸡巴的龟头！
+  GL: 我只含你鸡巴的龟头！
+[66] I will suck your cock, only if you promise not to tell him.
+  DS: 只有你答应不告诉他，我才会给你口交。
+  MU: 只有你答应不告诉他，我才会吸你的鸡巴。
+  GL: 只要你保证不告诉他，我就给你含屌。
+[67] If I dont swallow it's not cheating.
+  DS: 只要我不咽下去，就不算出轨。
+  MU: 如果我不吞下去，就不算出轨。
+  GL: 只要我不吞下去，就不算出轨。
+[68] If I am just grinding it doesn't count as cheating!
+  DS: 如果我只是蹭蹭，那不算出轨！
+  MU: 如果我只是蹭来蹭去，那就不算出轨！
+  GL: 如果我只是在刷经验，那就不算作弊！
+[69] If it's not inside it's not cheating... but it's making me so wet.
+  DS: 只要没插进去就不算出轨……可这让我湿透了。
+  MU: 如果不插进来就不算出轨……但这让我湿透了。
+  GL: 只要没插进去就不算出轨……可它把我弄得湿透了。
+[70] I'm not cheating if it's just anal right?
+  DS: 如果只是肛交，那就不算出轨，对吧？
+  MU: 如果只是肛交的话，我这就不算出轨了，对吧？
+  GL: 只是肛交的话就不算出轨，对吧？
+[71] It's just a friendly blowjob!
+  DS: 这只是一次友好的口交而已！
+  MU: 这只是一次友好的口交！
+  GL: 这只是友好的口交而已！
+[72] It's not a big deal to cheat a little.
+  DS: 稍微作弊一下没什么大不了的。
+  MU: 稍微作点弊，没什么大不了的。
+  GL: 稍微出个轨没什么大不了的。
+[73] It's not cheating if I don't suck it.
+  DS: 如果我不含它，就不算出轨。
+  MU: 要是我不给他口交，就不算出轨。
+  GL: 只要不用嘴含它，就不算出轨。
+[74] It's not cheating if I have stronger orgasms.
+  DS: 如果我能获得更强烈的性高潮，那就不算出轨。
+  MU: 如果我的性高潮更强烈，就不算出轨。
+  GL: 只要我高潮更强烈，那就不算出轨。
+[75] It's not cheating if I only lick some balls...
+  DS: 如果我只是舔舔卵蛋，那就不算出轨……
+  MU: 我要是只是舔舔卵蛋，就不算出轨……
+  GL: 我要是只舔舔卵蛋，那就不算出轨……
+[76] It's not cheating if I'm not fully nude.
+  DS: 只要我没全裸，就不算出轨。
+  MU: 如果我不是完全赤裸，就不算出轨。
+  GL: 只要我没全裸，就不算出轨。
+[77] It's not cheating if it's not in my mouth.
+  DS: 只要没进我嘴里就不算出轨。
+  MU: 只要不在我嘴里，就不算出轨。
+  GL: 只要没进我嘴里，就不算出轨。
+[78] It's not cheating if it's only hitting my clit.
+  DS: 只是碰我的阴蒂的话，不算出轨。
+  MU: 如果只是碰到我的阴蒂，那就不是出轨。
+  GL: 只碰碰我的阴蒂的话，那可不算出轨。
+[79] It's not cheating if you just cum ON me right?
+  DS: 只要只是射在我身上，就不算出轨，对吧？
+  MU: 你只是射在我身上，就不算出轨，对吧？
+  GL: 就只是射在我身上而已，那不算出轨，对吧？
+[80] It's not cheating to feel you a little.
+  DS: 稍微感受一下你，不算出轨。
+  MU: 稍微摸你一下不算出轨。
+  GL: 只是稍微摸摸你，这不算出轨。
+[81] It's not really cheating if I just let you put it in my mouth a little right?
+  DS: 我就让你把它放进嘴里一点点，应该不算真出轨吧？
+  MU: 如果我只是让你把鸡巴放进我嘴里一点点，就不算真的出轨了，对吧？
+  GL: 只是让你放进我嘴里一点点，这不算真的出轨，对吧？
+[82] It's ok, you can cum in me, my husband will never know.
+  DS: 没关系，你可以射在里面，我丈夫永远不会知道。
+  MU: 没关系的，你可以射进我里面，我丈夫永远都不会知道。
+  GL: 没关系，你可以射进来，我老公永远不会知道的。
+[83] It's so big! One taste isn't cheating right?
+  DS: 好大啊！尝一口不算作弊吧？
+  MU: 好大啊！尝一口不算作弊吧？
+  GL: 好大啊！就尝一口不算出轨吧？
+[84] Just a handjob! I don't count that as cheating.
+  DS: 只是用手撸罢了！我不把那算作出轨。
+  MU: 不过就是个手活而已！我不认为那算出轨。
+  GL: 不过是手活而已！我不觉得这算出轨。
+[85] Just barely the tip, it's not like i'm cheating!
+  DS: 就只进去了一点点尖儿，这不算出轨吧！
+  MU: 才只进去个尖而已，又不是我在出轨！
+  GL: 就只放个龟头进去而已，我又没出轨！
+[86] Let me just rub it against my lips so you can feel how wet I am. That's not cheating.
+  DS: 让我把它贴着我的嘴唇蹭一蹭，这样你就能感觉到我有多湿。这不算出轨。
+  MU: 让我只用它蹭蹭我的阴唇，这样你就能感觉到我有多湿了。那不算出轨。
+  GL: 让我拿它在唇上蹭一蹭，好让你感受一下我有多湿。这可不算出轨。
+[87] My husband can never know!
+  DS: 我丈夫绝不能知道！
+  MU: 我的丈夫永远都不能知道！
+  GL: 我丈夫绝不能知道！
+[88] My husband said I have the best tits in Riverwood. I wanted to know what you think.
+  DS: 我丈夫说我的奶子是河木镇最漂亮的。我想知道你怎么看。
+  MU: 我丈夫说我的奶子在河木镇是最好的。我想知道你怎么看。
+  GL: 我丈夫说我的奶子是河木镇里最好的。我想知道你是怎么想的。
+[89] My husband will be home any minute...hurry up and cum inside my pussy.
+  DS: 我丈夫随时都会回来……快点射进我的屄里。
+  MU: 我老公马上就要回家了……快点，射进我的屄里。
+  GL: 我老公随时都会到家……快点，射进我的屄里来。
+[90] My husband won't mind if I just rub it a little.
+  DS: 要是我就稍微揉揉它的话，我丈夫不会介意的。
+  MU: 我丈夫不会介意我只是稍微揉它一下。
+  GL: 要是我只是稍微蹭蹭它，我老公是不会介意的。
+[91] Not cheating! But oh my God, it's so big and hard!
+  DS: 这不算出轨！可天哪，它这么大这么硬！
+  MU: 不是出轨！但哦，我的天，它好大好硬！
+  GL: 这不算出轨！可是天哪，又大又硬！
+[92] Of course I would never cheat on my husband.
+  DS: 当然，我绝不会出轨背叛我的丈夫。
+  MU: 当然，我永远不会对我的丈夫出轨。
+  GL: 我当然绝不会出轨背叛我丈夫。
+[93] Of course I'm not cheating...but I'm tempted to...
+  DS: 我当然没有出轨……不过我很想……
+  MU: 我当然没有出轨……但我有点想出轨……
+  GL: 我当然没有出轨……可我确实有点忍不住想……
+[94] Oh my God, I just can't stop cheating.
+  DS: 天啊，我就是停不下来作弊。
+  MU: 我的天啊，我就是停不下来出轨。
+  GL: 天哪，我就是忍不住出轨。
+[95] Please fuck me, my husband will never have to know.
+  DS: 请肏我，我丈夫永远不会知道。
+  MU: 请肏我，我丈夫永远都不会知道。
+  GL: 求你肏我，我老公永远不会知道的。
+[96] Thankfully blowjobs aren't cheating.
+  DS: 谢天谢地，口交不算出轨。
+  MU: 谢天谢地，口交不算出轨。
+  GL: 谢天谢地，口交不算出轨。
+[97] This is the last time i give you a blowjob so enjoy it.
+  DS: 这是我最后一次给你口交，好好享受吧。
+  MU: 这是我最后一次给你口交，好好享受吧。
+  GL: 这是我最后一次给你口交了，好好享受吧。
+[98] This isn't cheating! I just want to prove I can deepthroat you.
+  DS: 这不算出轨！我只是想证明我能给你深喉。
+  MU: 这不是出轨！我只是想证明我能给你深喉。
+  GL: 这不算出轨！我只是想证明我能给你深喉。
+[99] We won't fuck...I just want to feel it inside for a second.
+  DS: 我们不会干那事……我只想让它插在里面待一小会儿。
+  MU: 我们不会干那事……我只是想感觉到它在里面待一秒。
+  GL: 我们不干那事……我只是想感受一下它在里面的感觉，就一会儿。
+[100] You can't fuck me,I don't want to cheat on my husband,he trusts me so much. No this is ok keep going,just don't put it in,oh god this is so tempting!
+  DS: 你不能肏我，我不想背叛丈夫出轨，他那么信任我。不，这样还行，继续，只是别插进去，哦天哪，这也太诱人了！
+  MU: 你不能肏我，我不想对我丈夫出轨，他那么信任我。不，这样可以，继续吧，只是别插进来，天啊，这太诱人了！
+  GL: 你不能肏我，我不想背着老公出轨，他那么信任我。不，这样没问题，继续，只是别插进来，天哪，这也太诱人了！
+[101] But I have to admit, you are such a man, a real man!
+  DS: 但我得承认，你可真是个男人，一个真正的男人！
+  MU: 但我不得不承认，你真是个男人，一个真正的男人！
+  GL: 不过我得承认，你真是个男人，一个真正的男人！
+[102] You are so handsome...could I just stare at you?
+  DS: 你真帅……我能就这么盯着你看吗？
+  MU: 你好帅……我可以就这样盯着你看吗？
+  GL: 你好帅……我能就这么盯着你看吗？
+[103] Cheating? No!! I love my husband!
+  DS: 出轨？不！！我爱我丈夫！
+  MU: 出轨？不！！我爱我丈夫！
+  GL: 出轨？不！！我爱我的丈夫！

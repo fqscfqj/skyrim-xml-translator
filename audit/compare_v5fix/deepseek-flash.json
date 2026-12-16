@@ -1,0 +1,69 @@
+{
+ "model": "deepseek-flash",
+ "tag": "v5fix",
+ "prompts_dir": "live",
+ "wall_seconds": 3.2,
+ "usage": {
+  "total_requests": 2,
+  "total_prompt_tokens": 3700,
+  "total_completion_tokens": 515,
+  "total_cached_prompt_tokens": 512,
+  "cache_usage_reports": 2,
+  "cache_reported_prompt_tokens": 3700,
+  "prompt_cache_hit_rate": 0.1384,
+  "total_tokens": 4215,
+  "estimated_cost_usd": 0.0,
+  "by_operation": {
+   "translate": {
+    "requests": 2,
+    "prompt_tokens": 3700,
+    "cached_prompt_tokens": 512,
+    "completion_tokens": 515,
+    "cost": 0.0,
+    "cache_usage_reports": 2,
+    "cache_reported_prompt_tokens": 3700,
+    "prompt_cache_hit_rate": 0.1384
+   }
+  },
+  "by_model": {
+   "deepseek-flash": {
+    "requests": 2,
+    "prompt_tokens": 3700,
+    "cached_prompt_tokens": 512,
+    "completion_tokens": 515,
+    "cost": 0.0,
+    "cache_usage_reports": 2,
+    "cache_reported_prompt_tokens": 3700,
+    "prompt_cache_hit_rate": 0.1384
+   }
+  },
+  "counters": {
+   "translate_api_attempts": 2,
+   "prompt_cache_usage_reports": 2
+  }
+ },
+ "results": [
+  {
+   "idx": 72,
+   "edid": "[0200083C]",
+   "rec": "INFO:NAM1",
+   "source": "It's not a big deal to cheat a little.",
+   "existing_dest": "出轨一点点也不是什么大事。",
+   "translation": "稍微出轨一下也没什么大不了的。",
+   "status": "success",
+   "details": "",
+   "elapsed": 3.2
+  },
+  {
+   "idx": 83,
+   "edid": "[02000847]",
+   "rec": "INFO:NAM1",
+   "source": "It's so big! One taste isn't cheating right?",
+   "existing_dest": "这么大！尝一口不算作弊吧？",
+   "translation": "它好大！只尝一口不算出轨吧？",
+   "status": "success",
+   "details": "",
+   "elapsed": 2.21
+  }
+ ]
+}
